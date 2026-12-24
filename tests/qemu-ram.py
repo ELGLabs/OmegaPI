@@ -55,6 +55,8 @@ p = subprocess.Popen(
         "-smp",
         "1",
         "-no-reboot",
+        "-vga",
+        "none",
         "-nographic",
         "-monitor",
         "none",
