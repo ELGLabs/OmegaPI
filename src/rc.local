@@ -14,4 +14,18 @@ echo OMEGAPI-CHECK-BEGIN >/dev/console
     printf 'Boot time '; cut -d' ' -f1 /proc/uptime
     echo OMEGAPI-CHECK-END
 } >/dev/console 2>&1
+# A saved profile is an explicit opt-in on the separate, writable root.
+# Keep a slow or absent upstream network from blocking the serial login.
+if grep -qx 'Debian ext4 persistent root' /run/omega-origin &&
+    [ ! -e /etc/omegapi-first-login ] &&
+    { [ -f /etc/omegapi/station.json ] || [ -f /etc/omegapi/ap.json ]; }; then
+    (
+        umask 077
+        if /usr/local/sbin/omega wifi restore </dev/null >/dev/null 2>&1; then
+            echo ready
+        else
+            echo failed
+        fi > /run/omega-wifi-start
+    ) </dev/null >/dev/null 2>&1 &
+fi
 exit 0

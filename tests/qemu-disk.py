@@ -62,7 +62,7 @@ def boot(card, writable, attempt, key):
         "-kernel",
         "build/vmlinux-malta",
         "-initrd",
-        "build/test-initrd.gz",
+        "build/radio-initrd.gz",
         "-append",
         "console=ttyS0,115200n8 panic=5 rdinit=/init",
         "-drive",
@@ -83,6 +83,7 @@ def boot(card, writable, attempt, key):
             while marker not in buf[start:]:
                 if (
                     time.monotonic() > end
+                    or b"CHECK-FAILED\r" in buf[start:]
                     or b"Kernel panic" in buf
                     or b"OMEGAPI-ERROR" in buf
                 ):
@@ -108,11 +109,18 @@ def boot(card, writable, attempt, key):
             guest.stdin.write(line + b"\r")
             guest.stdin.flush()
 
+        def check(command):
+            send(b"(" + command + b") && echo CHECK-'OK' || echo CHECK-'FAILED'")
+            expect(b"CHECK-OK\r")
+
         try:
             if attempt == "mismatch":
                 expect(b"OMEGAPI-DISK No matching ext4 UUID")
                 expect(b"Root filesystem overlay")
                 expect(b"root@omegapi:~# ")
+                check(
+                    b"! omega wifi ap OmegaPI-Sim --save --password-stdin </dev/null && test ! -e /etc/omegapi/ap.json"
+                )
             else:
                 expect(b"OMEGAPI-DISK Writable Debian root on /dev/sdb")
                 expect(b"PID 1 executable /usr/sbin/init")
@@ -128,12 +136,37 @@ def boot(card, writable, attempt, key):
                 send(key)
                 expect(b"root@omegapi:~# ")
                 if attempt == "initial":
-                    send(b"echo persisted >/root/lab-check && sync && echo DISK-'OK'")
-                else:
-                    send(
-                        b"grep -qx persisted /root/lab-check && test ! -e /etc/omegapi-first-login && echo DISK-'OK'"
+                    check(
+                        b"echo persisted >/root/lab-check && test ! -e /run/omega-wifi-start"
                     )
-                expect(b"DISK-OK\r")
+                    # Random, guest-only passphrase. Only a derived key may persist.
+                    check(
+                        b"umask 077 && head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' >/run/radio.key"
+                    )
+                    check(
+                        b"omega wifi ap OmegaPI-Sim --channel 9 --password-stdin --save </run/radio.key"
+                    )
+                    check(
+                        b"test $(stat -c %a /etc/omegapi/ap.json) = 600 && ! grep -Fqf /run/radio.key /etc/omegapi/ap.json"
+                    )
+                    check(b"omega wifi ap-stop && sync")
+                else:
+                    check(
+                        b"grep -qx persisted /root/lab-check && test ! -e /etc/omegapi-first-login"
+                    )
+                    check(
+                        b"for n in $(seq 1 35); do test -s /run/omega-wifi-start && break; sleep 1; done; grep -qx ready /run/omega-wifi-start"
+                    )
+                    check(
+                        b"iw dev ap0 info | grep -q 'channel 9 ' && omega wifi profiles | grep -qx 'ap saved'"
+                    )
+                    check(
+                        b"omega wifi forget all && test ! -e /etc/omegapi/ap.json && omega wifi disconnect"
+                    )
+                    check(
+                        b"test ! -e /sys/class/net/ap0 && test ! -e /run/omegapi/hostapd.conf"
+                    )
+                    print("Saved WPA2 AP restored on boot and removed on request")
             send(b"/sbin/reboot")
             if guest.wait(timeout=90):
                 raise RuntimeError("Guest reboot failed")

@@ -6,9 +6,11 @@ import argparse
 import fcntl
 import getpass
 import hashlib
+import json
 import os
 import re
 import signal
+import stat
 import subprocess
 import sys
 import tempfile
@@ -16,6 +18,9 @@ import time
 from pathlib import Path
 
 RUN = Path("/run/omegapi")
+ORIGIN = Path("/run/omega-origin")
+PROFILES = Path("/etc/omegapi")
+ROLES = ("station", "ap")
 GPIO = Path("/sys/class/gpio")
 PWM = Path("/sys/class/pwm")
 LED = Path("/sys/class/leds/amber:system")
@@ -279,11 +284,19 @@ def arduino(args):
     run(*AVR, "-U", f"flash:w:{path}:i")
 
 
-def password_key(ssid, from_stdin):
-    if not re.fullmatch(r"[A-Za-z0-9_. -]{1,32}", ssid) or not ssid.strip():
+def check_ssid(ssid):
+    if (
+        not isinstance(ssid, str)
+        or not re.fullmatch(r"[A-Za-z0-9_. -]{1,32}", ssid)
+        or not ssid.strip()
+    ):
         raise ValueError(
             "Use a 1..32 character SSID with letters, numbers, spaces, . _ -"
         )
+
+
+def password_key(ssid, from_stdin):
+    check_ssid(ssid)
     if from_stdin and sys.stdin.isatty():
         raise ValueError("Use a pipe for --password-stdin or use the hidden prompt")
     value = (
@@ -302,6 +315,116 @@ def config(name, data):
     path = RUN / name
     os.replace(handle.name, path)
     return str(path)
+
+
+def check_storage(create=False):
+    if (
+        not ORIGIN.is_file()
+        or "Debian ext4 persistent root" not in read(ORIGIN).splitlines()
+    ):
+        raise RuntimeError("Saving Wi-Fi requires the separate persistent root")
+    if create:
+        PROFILES.mkdir(mode=0o700, exist_ok=True)
+    if PROFILES.exists() or PROFILES.is_symlink():
+        info = PROFILES.lstat()
+        if (
+            not stat.S_ISDIR(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o700
+        ):
+            raise RuntimeError("Expected a private 0700 Wi-Fi profile directory")
+
+
+def profile_path(role):
+    if role not in ROLES:
+        raise ValueError("Unknown Wi-Fi role")
+    return PROFILES / (role + ".json")
+
+
+def parse_profile(role, data):
+    setting = {"ap": "channel", "station": "no_dhcp"}[role]
+    if not isinstance(data, dict) or set(data) != {"key", "ssid", setting}:
+        raise ValueError("Invalid Wi-Fi profile")
+    key = data["key"]
+    if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{64}", key):
+        raise ValueError("Invalid saved WPA2 key")
+    check_ssid(data["ssid"])
+    value = data[setting]
+    if role == "ap":
+        if type(value) is not int or not 1 <= value <= 11:
+            raise ValueError("Invalid saved AP channel")
+    elif not isinstance(value, bool):
+        raise ValueError("Invalid saved DHCP preference")
+    return argparse.Namespace(ssid=data["ssid"], **{setting: value}), key
+
+
+def save_profile(role, args, key):
+    setting = {"ap": "channel", "station": "no_dhcp"}[role]
+    data = {"ssid": args.ssid, "key": key, setting: getattr(args, setting)}
+    parse_profile(role, data)
+    check_storage(create=True)
+    path = profile_path(role)
+    with tempfile.NamedTemporaryFile(mode="w", dir=PROFILES, delete=False) as stream:
+        temp = Path(stream.name)
+        try:
+            json.dump(data, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(temp, path)
+        finally:
+            temp.unlink(missing_ok=True)
+    print(f"Saved {role} for future persistent boots")
+
+
+def load_profile(role):
+    path = profile_path(role)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.geteuid()
+            or stat.S_IMODE(info.st_mode) != 0o600
+            or info.st_size > 1024
+        ):
+            raise ValueError("Expected a private 0600 Wi-Fi profile")
+        return parse_profile(role, json.load(stream))
+
+
+def saved_wifi(args):
+    check_storage()
+    if args.mode == "forget":
+        for role in ROLES:
+            if args.role in ("all", role):
+                profile_path(role).unlink(missing_ok=True)
+        print("Removed saved selection. Use disconnect to stop active sessions.")
+        return
+    # Validate both before starting either. Start the station first so the
+    # AP follows its channel on this single-radio board.
+    profiles = {role: load_profile(role) for role in ROLES}
+    if args.mode == "profiles":
+        for role, profile in profiles.items():
+            print(role, "saved" if profile else "disabled")
+        return
+    if not any(profiles.values()):
+        return
+    if any((RUN / role).exists() for role in ROLES):
+        raise RuntimeError("Stop current Wi-Fi sessions first")
+    wait_for(lambda: Path("/sys/class/net/wlan0").exists(), "No wlan0", 15)
+    if profiles["station"]:
+        try:
+            start_client(*profiles["station"])
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            if profiles["ap"]:
+                # The user explicitly saved a local WPA2 AP. Keep that
+                # network available even if the upstream router is absent.
+                start_ap(*profiles["ap"])
+            raise
+    if profiles["ap"]:
+        start_ap(*profiles["ap"])
 
 
 def daemon_pid(name):
@@ -459,6 +582,9 @@ network={{
 
 
 def wifi(args):
+    if args.mode in ("profiles", "restore", "forget"):
+        saved_wifi(args)
+        return
     if args.mode == "status":
         run("iw", "dev")
         run("iw", "dev", "wlan0", "link")
@@ -469,11 +595,15 @@ def wifi(args):
         down_ap()
         down_client()
     else:
+        if args.save:
+            check_storage()
         key = password_key(args.ssid, args.password_stdin)
         if args.mode == "ap":
             start_ap(args, key)
         else:
             start_client(args, key)
+        if args.save:
+            save_profile("ap" if args.mode == "ap" else "station", args, key)
 
 
 def status(args):
@@ -550,12 +680,18 @@ def parser():
         item = radio.add_parser(mode)
         item.add_argument("ssid")
         item.add_argument("--password-stdin", action="store_true")
+        item.add_argument(
+            "--save",
+            action="store_true",
+            help="Remember the last working profile for this role on a persistent root",
+        )
         if mode == "ap":
             item.add_argument("--channel", type=int, choices=range(1, 12), default=6)
         else:
             item.add_argument("--no-dhcp", action="store_true")
-    for mode in ("status", "ap-stop", "disconnect"):
+    for mode in ("status", "ap-stop", "disconnect", "profiles", "restore"):
         radio.add_parser(mode)
+    radio.add_parser("forget").add_argument("role", choices=(*ROLES, "all"))
     return root
 
 
@@ -612,7 +748,8 @@ def main():
     RUN.mkdir(mode=0o700, exist_ok=True)
     if args.func is arduino and args.mode == "serial":
         arduino(args)
-    with (RUN / "lock").open("a") as lock:
+    lock_name = "wifi.lock" if args.func is wifi else "lock"
+    with (RUN / lock_name).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         args.func(args)
 

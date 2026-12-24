@@ -111,7 +111,7 @@ omega wifi ap-stop
 omega wifi disconnect
 ```
 
-Both Wi-Fi commands ask for a WPA2 passphrase on a hidden prompt. Use `--password-stdin` with a protected pipe for noninteractive use. The helper accepts ASCII network names with letters, digits, underscores, dots, spaces and hyphens. It keeps runtime configurations in `/run/omegapi` with restricted permissions. Do not put passwords on command lines or in a public build.
+Both Wi-Fi commands ask for a WPA2 passphrase on a hidden prompt. Use `--password-stdin` with a protected pipe for noninteractive use. The helper accepts ASCII network names with letters, digits, underscores, dots, spaces and hyphens. Runtime configuration files have restricted permissions under `/run/omegapi`. Do not put passwords on command lines or in a public build.
 
 The station requests IPv4 using DHCP unless given `--no-dhcp`. The access point uses WPA2-PSK/CCMP, isolates stations and runs DHCP on `ap0` at `192.168.77.1/24`. It is local only, with no automatic forwarding or Internet sharing. Pick a nonoverlapping subnet for the upstream network. To use both roles, associate the station first. The AP follows its channel when possible. The radio supports only one active channel. Check local radio rules and `iw reg get` before transmitting. Never override the region to gain access to prohibited channels.
 
@@ -124,7 +124,28 @@ ethtool lan0
 dhclient -4 -1 lan0
 ```
 
-The default overlay is volatile. Even on a [writable root](persistent-root.md), the Wi-Fi helper keeps its configuration in RAM. Use a correct date before relying on TLS. The Debian image does not import the OpenWrt network configuration or credentials. Network services start only when requested.
+### Remember a connection on a writable installation
+
+The default is a temporary session on both root types. Only on a [writable root](persistent-root.md), add `--save` when starting a station or AP to have it return on future boots. Starting a session successfully replaces the previous saved profile for that role. A failed connection preserves it.
+
+```sh
+omega wifi connect "My WiFi" --save
+omega wifi ap "OmegaPI lab" --channel 6 --save
+omega wifi profiles
+```
+
+You can use either role alone. When both are saved, the station starts first. If that connection fails, the saved local AP can still start. The background restore leaves the serial login available. Check `/run/omega-wifi-start` after startup for `ready` or `failed`, then use `omega wifi status` to inspect the interfaces. If no profiles exist, the boot script does nothing.
+
+Each profile includes the network name and a derived WPA2 key. **Treat that key like a password.** Files under `/etc/omegapi` are readable only by root, and the filesystem is unencrypted. Keep private copies of the disk secure. The helper never imports OpenWrt settings or credentials.
+
+```sh
+omega wifi disconnect
+omega wifi restore
+omega wifi forget station
+omega wifi forget ap
+```
+
+`disconnect` stops both active sessions but retains saved profiles. `forget` removes saved settings and leaves active sessions running until explicitly stopped. To stop and remove both profiles, run `omega wifi disconnect` and `omega wifi forget all`. Set the correct date before relying on TLS.
 
 ## Validation scope
 
