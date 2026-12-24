@@ -57,6 +57,22 @@ static int getframe(void) {
         if(n==(int)sizeof(line)) return 0;
     }
 }
+#ifdef SD_COPY_FRAMES
+static int base_fd = -1;
+static unsigned base_size;
+
+/* A copy record references one block from the read-only base. Both the
+ * position and CRC must pass the same checks as an ordinary UART record. */
+static int copy_block(int n, unsigned need) {
+    unsigned src;
+    if (n != 25 || base_fd < 0 || hex8(&src, line + 17) ||
+        src > base_size || need > base_size - src)
+        return -1;
+    if (lseek(base_fd, src, SEEK_SET) != (long)src) return -1;
+    return read(base_fd, raw, need);
+}
+#endif
+
 static int receive(int fd,int size,int pos) {
     for(int bad=0;pos<size && bad<60;) {
         int n = getframe();
@@ -64,8 +80,13 @@ static int receive(int fd,int size,int pos) {
         if(n==4 && memcmp(line,"STOP",4)==0) return 3;
         unsigned off=0,crc=0;
         if(n>=20 && !hex8(&off,line) && !hex8(&crc,line+8) && off==(unsigned)pos) {
+#ifdef SD_COPY_FRAMES
+            int need=size-pos>BLOCK?BLOCK:size-pos;
+            int k = line[16] == '@' ? copy_block(n, need) : decode(n-16);
+#else
             int k=decode(n-16);
             int need=size-pos>BLOCK?BLOCK:size-pos;
+#endif
             if(k==need && crc32_data(raw,k)==crc) {
                 if(write(fd,raw,k)!=k) return 4;
                 pos+=k;

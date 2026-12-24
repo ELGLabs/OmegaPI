@@ -59,6 +59,19 @@ tail -f build/transfer-send.log
 
 The host checks the SHA-256 of an existing partial transfer before resuming it. It checks each frame's CRC and the completed file's SHA-256 before renaming it. It refuses to replace an existing final image. Allow about 31 minutes at 500000 baud for a 59 MiB image. Keep the console idle and wait for `COMPLETE`.
 
+### Reuse a previous root image
+
+When an earlier content-addressed image is still on the card and you have the same file on the Mac, the following command can replace the full `upload send` step. Run the helper from the **new** build. Pass an absolute path to the previous local SquashFS.
+
+```sh
+./scripts/screen-port.sh upload delta 500000 /path/to/old/out/debian12-mipsel.sqfs
+tail -f build/transfer-delta.log
+```
+
+The receiver verifies the previous image's SHA-256, opens it read-only and reconstructs the new image as a separate file. Each command copies one identical block or sends its contents over UART. The final SHA-256 must match before renaming. The old image and kernel stay in place. You still need space for the full new image. If interrupted, rerun the same command to validate the partial file and resume. A different image may share few blocks, so transfer time varies.
+
+For this trial, use the matching new kernel with the normal serial RAM boot. An existing `omega.uimg` belongs to its original kernel and root. The optional SD path below will refuse a different kernel.
+
 ## Optional SD kernel
 
 The stock Onion monitor can run a small SD reader from RAM. This avoids a full kernel upload on each trial. It still requires a manual boot-menu entry. The separate [SD-first fork](https://github.com/ELGLabs/omega2-bootloader) implements unattended SD boot in the normal power-on branch. The original monitor stays installed during this procedure.
