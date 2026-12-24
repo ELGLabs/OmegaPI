@@ -30,6 +30,9 @@ install -m755 /work/src/rc.local etc/rc.local
 compgen -G 'etc/rc2.d/S*rc.local' >/dev/null
 install -m755 /work/src/omega-selftest usr/local/sbin/omega-selftest
 install -m755 /work/src/omega.py usr/local/sbin/omega
+for alias in gpioctl fast-gpio omega2-ctrl arduino-dock; do
+    ln -s omega "usr/local/sbin/$alias"
+done
 install -m644 /work/src/avrdude-omega.conf etc/avrdude-omega.conf
 mkdir -p usr/lib/firmware usr/share/doc/omegapi
 install -m644 /work/build/firmware/mt7628_e{1,2}.bin usr/lib/firmware/

@@ -32,10 +32,7 @@ class HardwareTests(unittest.TestCase):
             15,
             16,
             17,
-            18,
             19,
-            20,
-            21,
             38,
             44,
             45,
@@ -46,6 +43,71 @@ class HardwareTests(unittest.TestCase):
             for pin in reserved:
                 with self.assertRaises(SystemExit):
                     self.parse(f"gpio set {pin} 1")
+
+    def test_shared_pads_start_as_peripherals(self):
+        with (
+            patch.object(omega, "check_bank"),
+            patch.object(omega, "mux_mode", return_value="uart"),
+            patch.object(omega, "write") as write,
+        ):
+            for pin in (18, 20, 21):
+                with self.assertRaisesRegex(RuntimeError, "Select"):
+                    omega.gpio(self.parse(f"gpio set {pin} 1"))
+            write.assert_not_called()
+
+    def test_compat_names(self):
+        for cmd in ("gpioctl dirout-high 2", "fast-gpio set 2 1"):
+            program, *argv = cmd.split()
+            args = omega.arguments(program, argv)
+            self.assertEqual(
+                (args.func, args.mode, args.pin, args.value), (omega.gpio, "set", 2, 1)
+            )
+        args = omega.arguments("fast-gpio", ["pwm", "20", "1200", "40"])
+        self.assertEqual((args.channel, args.hz, args.percent), (2, 1200, 40))
+        args = omega.arguments("omega2-ctrl", ["gpiomux", "set", "uart2", "gpio"])
+        self.assertEqual(
+            (args.func, args.group, args.function), (omega.mux, "uart2", "gpio")
+        )
+        args = omega.arguments("arduino-dock", ["signature"])
+        self.assertEqual((args.func, args.mode), (omega.arduino, "signature"))
+        with self.assertRaises(ValueError):
+            omega.arguments("fast-gpio", ["pwm", "19", "1200", "40"])
+        with contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                omega.arguments("gpioctl", ["dirout-high", "19"])
+            with self.assertRaises(SystemExit):
+                omega.arguments("omega2-ctrl", ["gpiomux", "set", "uart0", "gpio"])
+
+    def test_in_use_pwm_cannot_change(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(omega, "MUX", Path(tmp)),
+            patch.object(omega, "pwm_chip", return_value=Path(tmp)),
+        ):
+            mode = omega.mux_file("pwm0")
+            mode.parent.mkdir()
+            mode.write_text("pwm")
+            busy = Path(tmp) / "pwm0"
+            busy.mkdir()
+            with self.assertRaisesRegex(RuntimeError, "Release"):
+                omega.mux(self.parse("mux set pwm0 gpio"))
+            self.assertEqual(mode.read_text(), "pwm")
+            busy.rmdir()
+            omega.mux(self.parse("mux set pwm0 gpio"))
+            self.assertEqual(mode.read_text(), "gpio\n")
+
+    def test_onion_read_format(self):
+        with (
+            patch.object(omega, "check_bank"),
+            patch.object(omega, "pin_info", return_value="1"),
+        ):
+            for program, operation, message in (
+                ("gpioctl", "get", "Pin 0 is HIGH"),
+                ("fast-gpio", "read", "> Read GPIO0: 1"),
+            ):
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    omega.gpio(omega.arguments(program, [operation, "0"]))
+                self.assertEqual(output.getvalue().strip(), message)
 
     @patch.object(omega, "check_bank")
     @patch.object(omega, "run")

@@ -153,6 +153,9 @@ for name in (
     b"mediatek,mt7628-esw",
     b"mediatek,mt7628-pwm",
     b"amber:system",
+    b"onion,omega2-expansion-mux",
+    b"omega-mux-pwm0",
+    b"omega-mux-uart2",
 ):
     need(name in device, name)
 for filename in (b"mt7628_e1.bin", b"mt7628_e2.bin", b"LICENSE.ralink"):

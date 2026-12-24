@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-"""Two simulated radios in an offline Malta VM. No real RF, credentials or NICs."""
+"""Run the isolated wireless or GPIO test on a 128 MiB Malta guest."""
 
 import os
 import select
 import subprocess
 import time
+import sys
 from pathlib import Path
 
 prompt = b"root@omegapi:~# "
-test = r"""
+radio_test = r"""
 set -e
 test -e /sys/devices/virtual/mac80211_hwsim || test -d /sys/module/mac80211_hwsim
 iw dev
@@ -33,6 +34,17 @@ test ! -f /run/omegapi/hostapd.conf
 test ! -f /run/omega-peer/wpa_supplicant.conf
 echo RADIO-PASS
 """
+gpio = sys.argv[1:] == ["--gpio"]
+if not gpio and sys.argv[1:]:
+    sys.exit("Usage: tests/qemu-radio.py [--gpio]")
+label = "GPIO" if gpio else "RADIO"
+log_path = Path("build/gpio.log" if gpio else "build/radio.log")
+test = Path("tests/gpio-sim.sh").read_text() if gpio else radio_test
+kernel = (
+    ["-kernel", "build/test-vmlinux-7.4-malta"]
+    if gpio
+    else ["-kernel", "build/vmlinux-malta", "-initrd", "build/radio-initrd.gz"]
+)
 args = [
     "qemu-system-mipsel",
     "-M",
@@ -51,10 +63,7 @@ args = [
     "none",
     "-nic",
     "none",
-    "-kernel",
-    "build/vmlinux-malta",
-    "-initrd",
-    "build/radio-initrd.gz",
+    *kernel,
     "-append",
     "console=ttyS0,115200n8 panic=5 rdinit=/init",
     "-drive",
@@ -77,7 +86,7 @@ def wait_for(*markers, timeout=300):
             if marker in buf:
                 buf.clear()
                 return marker
-    raise TimeoutError("See build/radio.log")
+    raise TimeoutError(f"See {log_path}")
 
 
 def send(command):
@@ -86,7 +95,7 @@ def send(command):
 
 
 with (
-    Path("build/radio.log").open("wb", buffering=0) as log,
+    log_path.open("wb", buffering=0) as log,
     subprocess.Popen(
         args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
     ) as p,
@@ -101,12 +110,16 @@ with (
             time.sleep(0.08)
         send("EOF")
         wait_for(prompt)
-        send("sh -ex /tmp/rt || echo RADIO-FAILED")
-        ok = wait_for(b"\nRADIO-PASS", b"\nRADIO-FAILED")
+        send(f"sh -ex /tmp/rt || echo {label}-FAILED")
+        success = f"\n{label}-PASS".encode()
+        ok = wait_for(success, f"\n{label}-FAILED".encode())
         send("/sbin/reboot")
-        if p.wait(timeout=90) or ok != b"\nRADIO-PASS":
-            raise RuntimeError("Simulated radio test failed. See build/radio.log")
-        print("Two virtual radios, WPA2, DHCP, ping and shutdown passed")
+        if p.wait(timeout=90) or ok != success:
+            raise RuntimeError(f"Simulated {label} test failed. See {log_path}")
+        if gpio:
+            print("Linux gpio-sim input, output, compatibility and cleanup passed")
+        else:
+            print("Two virtual radios, WPA2, DHCP, ping and shutdown passed")
     finally:
         if p.poll() is None:
             p.terminate()

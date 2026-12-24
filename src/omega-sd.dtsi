@@ -53,11 +53,23 @@
 
 &uart0 { reg-io-width = <4>; no-loopback-test; };
 &uart1 { reg-io-width = <4>; no-loopback-test; status = "okay"; };
-&uart2 { reg-io-width = <4>; no-loopback-test; status = "okay"; };
+&uart2 {
+    /delete-property/ pinctrl-names;
+    /delete-property/ pinctrl-0;
+    reg-io-width = <4>;
+    no-loopback-test;
+    status = "okay";
+};
 &watchdog { status = "okay"; };
 &i2c { status = "okay"; clock-frequency = <100000>; };
 
 &pinmux {
+    uart2_gpio: uart2-gpio-pins {
+        pinctrl-single,bits = <0 0x4000000 0xc000000>;
+    };
+    uart2_pwm: uart2-pwm-pins {
+        pinctrl-single,bits = <0 0x8000000 0xc000000>;
+    };
     dock_gpio: dock-gpio-pins {
         /* SPI slave pads 14-17, PERST 36, WDT 38, WLED 35 and 44. */
         pinctrl-single,bits = <0 0x4 0xc>, <0 0x10000 0x10000>,
@@ -125,9 +137,26 @@
                  <&sysc MT76X8_CLK_PWM_CH1>, <&sysc MT76X8_CLK_PWM_CH2>,
                  <&sysc MT76X8_CLK_PWM_CH3>, <&sysc MT76X8_CLK_PWM_CH4>;
         clock-names = "top", "main", "pwm1", "pwm2", "pwm3", "pwm4";
-        /* Only PWM0. The Dock uses PWM1's pad as active-high AVR reset. */
-        pinctrl-names = "default";
+        /* Expansion muxes below own the pads. GPIO19 stays on Dock reset. */
+    };
+
+    omega-mux-pwm0 {
+        compatible = "onion,omega2-expansion-mux";
+        lines-gpios = <&gpio 18 GPIO_ACTIVE_HIGH>;
+        onion,modes = "pwm", "gpio";
+        pinctrl-names = "default", "gpio";
         pinctrl-0 = <&pinmux_pwm0_pwm>;
+        pinctrl-1 = <&pinmux_pwm0_gpio>;
+    };
+
+    omega-mux-uart2 {
+        compatible = "onion,omega2-expansion-mux";
+        lines-gpios = <&gpio 20 GPIO_ACTIVE_HIGH>, <&gpio 21 GPIO_ACTIVE_HIGH>;
+        onion,modes = "uart", "gpio", "pwm23";
+        pinctrl-names = "default", "gpio", "pwm23";
+        pinctrl-0 = <&pinmux_uart2_uart>;
+        pinctrl-1 = <&uart2_gpio>;
+        pinctrl-2 = <&uart2_pwm>;
     };
 
     usb@101c1000 {
