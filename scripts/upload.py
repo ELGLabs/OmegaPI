@@ -8,6 +8,7 @@ import sys
 import time
 import traceback
 
+from payload import name_for
 from serial_io import ROOT, Link
 
 chunk = 6144
@@ -64,6 +65,7 @@ def transfer(link, rx, data, folder, speed, log):
     checked(
         link, f"(umask 077; [ -d {folder} ] || mkdir {folder}) && test ! -L {folder}"
     )
+    checked(link, f"test ! -L {folder}/payload.part")
     reply = link.shell(
         f"(cd {folder} && if [ -f payload.part ]; then wc -c <payload.part; else echo 0; fi)"
     )
@@ -142,7 +144,7 @@ def transfer(link, rx, data, folder, speed, log):
 def main():
     mode = sys.argv[1]
     speed = int(sys.argv[2])
-    if mode not in ("test", "send") or speed not in (115200, 500000):
+    if mode not in ("test", "send", "kernel") or speed not in (115200, 500000):
         raise ValueError()
     with open(ROOT / "build" / ("transfer-" + mode + ".log"), "a", buffering=1) as f:
 
@@ -160,8 +162,21 @@ def main():
                     folder = "/tmp/omega-test-" + str(int(time.time()))
                 else:
                     folder = "/overlay/omegapi-bookworm"
+                    name = name_for(data)
+                    if mode == "kernel":
+                        from kermit_omega import verify_image
+
+                        digest = hashlib.sha256(data).hexdigest()
+                        checked(
+                            link,
+                            f"echo '{digest}  {folder}/{name}' | sha256sum -c -",
+                            timeout=120,
+                        )
+                        data = verify_image(ROOT / "out/omega2s-7.4-ram.uImage")
+                        name = "omega.uimg"
+                    log("SD destination " + folder + "/" + name)
                     if b"\nEXISTS\r" in link.shell(
-                        f"test -e {folder}/debian12-mipsel.sqfs && echo EXISTS"
+                        f"test -e {folder}/{name} && echo EXISTS"
                     ):
                         raise RuntimeError("Will not replace an existing root image")
                 transfer(link, rx, data, folder, speed, log)
@@ -170,7 +185,7 @@ def main():
                 else:
                     checked(
                         link,
-                        f"(cd {folder} && test ! -e debian12-mipsel.sqfs && mv payload.part debian12-mipsel.sqfs && sync)",
+                        f"(cd {folder} && test ! -e {name} && test ! -L {name} && mv payload.part {name} && sync)",
                         timeout=25,
                     )
                 log("COMPLETE")

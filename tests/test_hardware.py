@@ -1,0 +1,96 @@
+import contextlib
+import io
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(ROOT / "src"), str(ROOT / "scripts")]
+import omega
+import payload
+import ram_uart
+
+
+class HardwareTests(unittest.TestCase):
+    def parse(self, line):
+        return omega.parser().parse_args(line.split())
+
+    def test_safe_defaults(self):
+        reserved = {
+            4,
+            5,
+            6,
+            7,
+            8,
+            9,
+            10,
+            11,
+            12,
+            13,
+            15,
+            16,
+            17,
+            18,
+            19,
+            20,
+            21,
+            38,
+            44,
+            45,
+            46,
+        }
+        self.assertFalse(set(omega.PINS) & reserved)
+        with contextlib.redirect_stderr(io.StringIO()):
+            for pin in reserved:
+                with self.assertRaises(SystemExit):
+                    self.parse(f"gpio set {pin} 1")
+
+    @patch.object(omega, "check_bank")
+    @patch.object(omega, "run")
+    def test_signature_does_not_program(self, run, check):
+        omega.arduino(self.parse("arduino signature"))
+        args = run.call_args.args
+        self.assertIn("-n", args)
+        self.assertIn("signature:r:-:h", args)
+        self.assertFalse(any(":w:" in item or item in ("-e", "-F") for item in args))
+        with self.assertRaises(ValueError):
+            omega.arduino(
+                self.parse("arduino flash " + str(ROOT / "src/avrdude-omega.conf"))
+            )
+        run.assert_called_once()
+
+    def test_ssid_validation(self):
+        for name in ["x\ninterface=bad", "x" * 33, " ", ""]:
+            with self.assertRaises(ValueError):
+                omega.password_key(name, True)
+
+    def test_config_private(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(omega, "RUN", Path(tmp)),
+        ):
+            path = Path(omega.config("test.conf", "unit"))
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(path.read_text(), "unit")
+
+    def test_side_by_side(self):
+        self.assertNotEqual(payload.name_for(b"old"), payload.name_for(b"new"))
+        self.assertRegex(payload.name_for(b"new"), r"^debian12-[a-f0-9]{16}\.sqfs$")
+        with self.assertRaises(ValueError):
+            payload.carrier_name("../test")
+
+    @patch.object(ram_uart, "install")
+    @patch.object(ram_uart, "cmd", return_value=b"Application terminated, rc = 0x5")
+    def test_missing_sd(self, cmd, install):
+        self.assertFalse(ram_uart.read_sd(None, lambda x: None, b"data"))
+        self.assertEqual(cmd.call_args.args[1], "go a1000000")
+
+    @patch.object(ram_uart, "install")
+    @patch.object(ram_uart, "cmd", return_value=b"Application terminated, rc = 0x0")
+    @patch.object(ram_uart, "check_crc", side_effect=RuntimeError("mismatch"))
+    def test_card_crc_failure_stops(self, check, cmd, install):
+        with self.assertRaisesRegex(RuntimeError, "mismatch"):
+            ram_uart.read_sd(None, lambda x: None, b"data")
+        check.assert_called_once_with(None, 0x82000000, b"data")

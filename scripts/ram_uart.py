@@ -34,12 +34,17 @@ def check_crc(link, addr, data):
     return val
 
 
-def install(link, log):
-    path = ROOT / "out/uart-to-ram.bin"
+def install(link, log, probe=False):
+    path = ROOT / ("build/sd-read.bin" if probe else "out/uart-to-ram.bin")
     buf = path.read_bytes()
-    checks = path.with_name("SHA256SUMS").read_text().splitlines()
+    if probe:
+        checks = [
+            "8e9ce00d5d9eb0e2e36cc6917afb1deab8769d5c222c974a9ba8e6b400ba8ef7  sd-read.bin"
+        ]
+    else:
+        checks = path.with_name("SHA256SUMS").read_text().splitlines()
     if not (
-        0 < len(buf) <= 4096
+        0 < len(buf) <= (16384 if probe else 4096)
         and len(buf) % 4 == 0
         and f"{hashlib.sha256(buf).hexdigest()}  {path.name}" in checks
     ):
@@ -67,6 +72,23 @@ def install(link, log):
     link.read_to(PROMPT, 3)
     crc = check_crc(link, STUB_ADDR, buf)
     log(f"RAM receiver {len(buf)} bytes verified at {STUB_ADDR:08x}, CRC32 {crc:08x}")
+
+
+def read_sd(link, log, data):
+    """Run only the matching read-only diagnostic from the bootloader fork."""
+    install(link, log, probe=True)
+    log("Starting the SD diagnostic in RAM")
+    reply = cmd(link, f"go {STUB_ADDR:x}", 75)
+    code = re.search(rb"Application terminated, rc = 0x([a-fA-F0-9]+)", reply)
+    if not code:
+        raise RuntimeError("Missing SD diagnostic result")
+    status = int(code[1], 16)
+    if status:
+        log(f"SD diagnostic returned {status}, falling back to UART")
+        return False
+    crc = check_crc(link, ADDR, data)
+    log(f"Read the kernel from SD. U-Boot verified CRC32 {crc:08x}")
+    return True
 
 
 def receive(link, log, data):

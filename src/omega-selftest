@@ -1,0 +1,17 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Exercise the target userspace even on a Malta guest with no Omega hardware.
+set -eu
+for program in iw ip rfkill i2cdetect gpioinfo avrdude dnsmasq dhclient \
+    wpa_supplicant hostapd nft lsusb ethtool picocom python3; do
+    command -v "$program" >/dev/null
+done
+python3 -B -c 'import gpiod, serial, smbus, spidev; assert gpiod.Chip.OPEN_BY_LABEL'
+omega --help >/dev/null
+omega arduino --help >/dev/null
+# Listing a programmer validates config syntax. Do not touch GPIOs.
+avrdude -C +/etc/avrdude-omega.conf -c '?' 2>&1 | grep -q 'omegadock'
+for name in mt7628_e1.bin mt7628_e2.bin regulatory.db regulatory.db.p7s; do
+    test -s "/lib/firmware/$name"
+done
+echo "OMEGAPI-USERSPACE-OK"

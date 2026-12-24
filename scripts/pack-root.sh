@@ -27,7 +27,30 @@ sed -i -E '/^[1-6]:/s/^/#/' etc/inittab
 echo 'T0:2345:respawn:/sbin/agetty -L --noclear --skip-login --login-program /usr/local/sbin/omega-console 115200 ttyS0 vt100' >> etc/inittab
 install -m755 /work/src/console usr/local/sbin/omega-console
 install -m755 /work/src/rc.local etc/rc.local
-test -L etc/rc2.d/S02rc.local
+compgen -G 'etc/rc2.d/S*rc.local' >/dev/null
+install -m755 /work/src/omega-selftest usr/local/sbin/omega-selftest
+install -m755 /work/src/omega.py usr/local/sbin/omega
+install -m644 /work/src/avrdude-omega.conf etc/avrdude-omega.conf
+mkdir -p usr/lib/firmware usr/share/doc/omegapi
+install -m644 /work/build/firmware/mt7628_e{1,2}.bin usr/lib/firmware/
+install -m644 /work/build/firmware/LICENSE usr/share/doc/omegapi/LICENSE.ralink
+for file in regulatory.db regulatory.db.p7s; do
+    cp "usr/lib/firmware/$file-upstream" "/work/build/firmware/$file"
+    ln -sfn "/lib/firmware/$file-upstream" "etc/alternatives/$file"
+done
+# Network services are explicitly started with omega. Prevent SysV startup
+# of daemons which could bind network ports before the operator requests it.
+for script in etc/rc[2345].d/S*hostapd etc/rc[2345].d/S*dnsmasq; do
+    if [[ -L "$script" ]]; then unlink "$script"; fi
+done
+# A udev persistent interface rule is unnecessary with this built-in DT.
+mkdir -p etc/udev/rules.d
+ln -sfn /dev/null etc/udev/rules.d/80-net-setup-link.rules
+printf '%s\n' 'export PYTHONDONTWRITEBYTECODE=1' >etc/profile.d/omega.sh
+test -x usr/bin/python3
+test -e usr/bin/avrdude
+test -e usr/sbin/hostapd
+test -e usr/bin/gpioinfo
 printf 'Debian 12 mipsel for Onion Omega2S series\n' >etc/omegapi-release
 : >etc/machine-id
 # Keep the original root account locked. This image is console-only.

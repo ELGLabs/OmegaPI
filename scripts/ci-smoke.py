@@ -16,8 +16,9 @@ def run():
         stderr=subprocess.STDOUT,
     )
     console = bytearray()
+    testing = False
     try:
-        deadline = time.monotonic() + 240
+        deadline = time.monotonic() + 330
         with Path("build/smoke.log").open("wb") as logfile:
             while time.monotonic() < deadline:
                 if not select.select([proc.stdout], [], [], 1)[0]:
@@ -32,6 +33,20 @@ def run():
                     for s in (b"Kernel panic", b"OMEGAPI-ERROR", b"OMEGAPI-FALLBACK")
                 ):
                     break
+                if testing:
+                    if b"OMEGAPI-USERSPACE-OK" in console:
+                        print("Bookworm hardware tools and Python bindings passed.")
+                        proc.stdin.write(b"/sbin/reboot\r")
+                        proc.stdin.flush()
+                        if proc.wait(timeout=100):
+                            raise RuntimeError("The guest failed to shut down cleanly")
+                        return
+                    if (
+                        b"USERSPACE-FAILED" in console
+                        and b"root@omegapi:~# " in console
+                    ):
+                        raise RuntimeError("Hardware userspace tests failed")
+                    continue
                 if b"root@omegapi:~# " in console:
                     for marker in (
                         b"OMEGAPI-IMAGE CRC and length OK",
@@ -47,11 +62,10 @@ def run():
                     print(
                         "MIPS smoke test passed: Bookworm, mipsel, SysV PID 1, read-only carrier."
                     )
-                    proc.stdin.write(b"/sbin/reboot\r")
+                    testing = True
+                    console.clear()
+                    proc.stdin.write(b"omega-selftest || echo USERSPACE-FAILED\r")
                     proc.stdin.flush()
-                    if proc.wait(timeout=80):
-                        raise RuntimeError("The guest failed to shut down cleanly")
-                    return
         raise RuntimeError(
             "Did not reach the expected serial prompt. See build/smoke.log."
         )
