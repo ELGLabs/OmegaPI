@@ -10,7 +10,7 @@ The hardware test reached a Debian root shell on an MT7688 module with **128 MiB
 > [!WARNING]
 > This is a lab image. In the default RAM trial, the first local UART session opens a root shell without a password. Keep physical access restricted. The RAM trial's root account starts locked for normal logins. Onboard Wi-Fi and Ethernet start unconfigured. No SSH server or open access point runs by default. Changes to the 40 MiB RAM overlay disappear on reboot.
 
-For an installation that keeps packages and files across restarts, use the [optional writable ext4 root](docs/persistent-root.md) on a separate USB partition or SD partition 2. It prompts for a root password at first boot. The original OpenWrt partition remains a read-only carrier under Debian.
+For an installation that keeps packages and files across restarts, use the [optional writable ext4 root](docs/persistent-root.md) on a separate USB partition or SD partition 2. It prompts for a root password at first boot. You can [save a Wi-Fi profile](docs/peripherals.md#remember-a-connection-on-a-writable-installation) for automatic startup. The original OpenWrt partition remains a read-only carrier under Debian.
 
 ## Use the board
 
