@@ -1,17 +1,16 @@
 """Local, resumable transfer of the Debian squashfs. Requires a quiescent board console."""
 
 import base64
-import binascii
 import hashlib
 import re
 import sys
 import time
 import traceback
+from pathlib import Path
 
+from delta import BLOCK, Delta, record
 from payload import name_for
 from serial_io import ROOT, Link
-
-chunk = 6144
 
 
 def checked(link, command, token=b"OMEGA-OK", timeout=8):
@@ -59,13 +58,27 @@ def prepare(link):
     return location + "/rx"
 
 
-def transfer(link, rx, data, folder, speed, log):
+def transfer(link, rx, data, folder, speed, log, delta=None):
     length = len(data)
     digest = hashlib.sha256(data).hexdigest()
     checked(
         link, f"(umask 077; [ -d {folder} ] || mkdir {folder}) && test ! -L {folder}"
     )
-    checked(link, f"test ! -L {folder}/payload.part")
+    checked(
+        link,
+        f"test ! -L {folder}/payload.part && (test ! -e {folder}/payload.part || test -f {folder}/payload.part)",
+    )
+    base_arg = ""
+    if delta is not None:
+        source = f"{folder}/{delta.name}"
+        old_hash = hashlib.sha256(delta.base).hexdigest()
+        checked(
+            link,
+            f"test -f {source} && test ! -L {source} && echo '{old_hash}  {source}' | sha256sum -c -",
+            timeout=120,
+        )
+        base_arg = " " + delta.name
+        log("Verified read-only base " + delta.name)
     reply = link.shell(
         f"(cd {folder} && if [ -f payload.part ]; then wc -c <payload.part; else echo 0; fi)"
     )
@@ -73,7 +86,7 @@ def transfer(link, rx, data, folder, speed, log):
     if not m:
         raise RuntimeError("Cannot stat payload")
     pos = int(m[1])
-    if pos > length or (pos != length and pos % chunk):
+    if pos > length or (pos != length and pos % BLOCK):
         raise RuntimeError("Bad offset " + str(pos))
     if pos:
         prefix = hashlib.sha256(data[:pos]).hexdigest()
@@ -82,12 +95,12 @@ def transfer(link, rx, data, folder, speed, log):
         )
     log(f"Writing {length} bytes starting at {pos}, sha256={digest}, baud={speed}")
     if pos < length:
-        cmd = f"(cd {folder} && {rx} {length} {speed} {pos})"
+        cmd = f"(cd {folder} && {rx} {length} {speed} {pos}{base_arg})"
         link.send(cmd.encode("ascii") + b"\r")
         header = link.read_to(
             rb"OMEGA-RX [0-9]+ [0-9]+\r?\n|root@Omega-[0-9A-Fa-f]{4}:/# ", 6
         )
-        if b"OMEGA-RX" not in header:
+        if f"OMEGA-RX {pos} {length}".encode() not in header:
             raise RuntimeError(repr(header[-220:]))
         time.sleep(0.08)
         link.raw(speed)
@@ -95,12 +108,8 @@ def transfer(link, rx, data, folder, speed, log):
         t0 = last = time.monotonic()
         bad = errors = 0
         while pos < length:
-            block = data[pos : pos + chunk]
-            frame = (
-                ("%08x%08x" % (pos, binascii.crc32(block))).encode()
-                + base64.b64encode(block)
-                + b"\n"
-            )
+            block = data[pos : pos + BLOCK]
+            frame = record(pos, block, delta if not bad else None)
             link.send(frame)
             try:
                 ack = link.read_to(rb"(?:OK|RETRY) \d+\n", 3)
@@ -127,6 +136,8 @@ def transfer(link, rx, data, folder, speed, log):
             if time.monotonic() - last >= 25 or pos == length:
                 last = time.monotonic()
                 rate = (pos - start) / (last - t0)
+                if not rate:
+                    continue
                 log(
                     f"{pos}/{length} bytes ({pos / length:.1%}), {rate:.0f} bytes/s, ETA {(length - pos) / rate:.0f}s, retries {errors}"
                 )
@@ -139,12 +150,14 @@ def transfer(link, rx, data, folder, speed, log):
         link, f"echo '{digest}  {folder}/payload.part' | sha256sum -c -", timeout=90
     )
     log("SHA256 verified by board")
+    if delta is not None:
+        log(f"Referenced {delta.copied} bytes from the previous root")
 
 
 def main():
     mode = sys.argv[1]
     speed = int(sys.argv[2])
-    if mode not in ("test", "send", "kernel") or speed not in (115200, 500000):
+    if mode not in ("test", "send", "kernel", "delta") or speed not in (115200, 500000):
         raise ValueError()
     with open(ROOT / "build" / ("transfer-" + mode + ".log"), "a", buffering=1) as f:
 
@@ -152,6 +165,16 @@ def main():
             print(time.strftime("%F %T"), msg, file=f, flush=True)
 
         try:
+            delta = None
+            if mode == "delta":
+                previous = Path(sys.argv[3])
+                if (
+                    previous.is_symlink()
+                    or not previous.is_file()
+                    or previous.stat().st_size > 64 * 1024**2
+                ):
+                    raise ValueError("Expected an old root image")
+                delta = Delta(previous.read_bytes())
             with Link(log) as link:
                 link.shell("")
                 rx = prepare(link)
@@ -179,7 +202,7 @@ def main():
                         f"test -e {folder}/{name} && echo EXISTS"
                     ):
                         raise RuntimeError("Will not replace an existing root image")
-                transfer(link, rx, data, folder, speed, log)
+                transfer(link, rx, data, folder, speed, log, delta)
                 if mode == "test":
                     checked(link, f"rm {folder}/payload.part && rmdir {folder}")
                 else:
@@ -190,9 +213,10 @@ def main():
                     )
                 log("COMPLETE")
                 link.send(b"\r")
-        except BaseException:
+        except (OSError, ValueError, RuntimeError, EOFError, KeyboardInterrupt):
             traceback.print_exc(file=f)
             log("STOPPED")
+            raise SystemExit(1) from None
 
 
 if __name__ == "__main__":

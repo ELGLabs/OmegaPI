@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run a single foreground transfer inside an existing, idle macOS Screen session.
 set -euo pipefail
+caller=$PWD
 cd "$(dirname "$0")/.."
 port=${OMEGA_PORT:-}
 if [[ -z "$port" ]]; then
@@ -16,9 +17,18 @@ fi
     echo "Unsupported serial port" >&2; exit 1
 }
 case "${1:-} ${2:-}" in
-    "ram_boot watch"|"ram_boot halt-watch"|"ram_boot prompt"|"upload send"|"upload kernel"|"upload test") ;;
-    *) echo "Usage: $0 ram_boot {halt-watch|watch|prompt} or upload {test|send|kernel} {115200|500000}" >&2; exit 2;;
+    "ram_boot watch"|"ram_boot halt-watch"|"ram_boot prompt"|"upload send"|"upload kernel"|"upload test"|"upload delta") ;;
+    *) echo "Usage: $0 ram_boot {halt-watch|watch|prompt} or upload {test|send|kernel|delta} {115200|500000} [old.sqfs]" >&2; exit 2;;
 esac
+if [[ $1 == upload && $2 == delta ]]; then
+    [[ $# == 4 ]] || { echo "Missing previous SquashFS path" >&2; exit 2; }
+    base=$4
+    if [[ $base != /* ]]; then base="$caller/$base"; fi
+    [[ -f "$base" && ! -L "$base" ]] || {
+        echo "Delta mode requires a regular previous SquashFS file." >&2; exit 2
+    }
+    set -- "$1" "$2" "$3" "$base"
+fi
 mkdir -p build
 session=${OMEGA_SCREEN:-}
 owners=$(lsof -nP "$port" 2>/dev/null | awk 'NR>1 {print $1, $2}' | sort -u)
