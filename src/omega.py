@@ -70,32 +70,108 @@ def check_bank(pin):
     return bank
 
 
+MUX = Path("/sys/bus/platform/devices")
+MUX_MODES = {"pwm0": ("pwm", "gpio"), "uart2": ("uart", "gpio", "pwm23")}
+# An explicit mux change is always required before a shared pad can be driven.
+SHARED = {18: "pwm0", 20: "uart2", 21: "uart2"}
+PWM_PADS = {0: 18, 2: 20, 3: 21}
+
+
+def mux_file(group):
+    return MUX / ("omega-mux-" + group) / "mode"
+
+
+def mux_mode(group):
+    mode = read(mux_file(group))
+    if mode not in MUX_MODES[group]:
+        raise RuntimeError(f"Unexpected {group} mode")
+    return mode
+
+
+def pwm_chip():
+    chips = [p for p in PWM.glob("pwmchip*") if "10005000.pwm" in str(p.resolve())]
+    if len(chips) != 1:
+        raise RuntimeError("Missing MT7628 PWM controller")
+    return chips[0]
+
+
+def mux(args):
+    if args.mode == "get":
+        for group in [args.group] if args.group else MUX_MODES:
+            current = mux_mode(group)
+            print(
+                "Group",
+                group,
+                "-",
+                *(
+                    f"[{mode}]" if current == mode else mode
+                    for mode in MUX_MODES[group]
+                ),
+            )
+        return
+    group = args.group
+    if args.function not in MUX_MODES[group]:
+        raise ValueError(f"{group} supports {', '.join(MUX_MODES[group])}")
+    if mux_mode(group) == args.function:
+        return
+    if group == "uart2":
+        users = subprocess.run(["fuser", "/dev/ttyS2"], check=False, **QUIET)
+        if users.returncode != 1:
+            raise RuntimeError("Close UART2 before switching its pins")
+    for channel, pin in PWM_PADS.items():
+        if SHARED[pin] != group:
+            continue
+        if (GPIO / f"gpio{pin}").exists() or (pwm_chip() / f"pwm{channel}").exists():
+            raise RuntimeError(f"Release GPIO{pin} and PWM{channel} before switching")
+    write(mux_file(group), args.function)
+    if mux_mode(group) != args.function:
+        raise RuntimeError("Pin controller did not apply the requested mode")
+
+
+def pin_info(pin, directory, direction):
+    if directory.is_dir():
+        return read(directory / ("direction" if direction else "value"))
+    import gpiod
+
+    with gpiod.Chip(f"10000600.gpio-bank{pin // 32}", gpiod.Chip.OPEN_BY_LABEL) as chip:
+        line = chip.get_line(pin % 32)
+        if direction:
+            return "out" if line.direction() == gpiod.Line.DIRECTION_OUTPUT else "in"
+        line.request(consumer="omega", type=gpiod.LINE_REQ_DIR_AS_IS)
+        try:
+            return str(line.get_value())
+        finally:
+            line.release()
+
+
 def gpio(args):
     if args.mode == "list":
-        print("Free GPIOs:", *PINS)
+        print("General GPIOs:", *PINS)
         print("Dock ISP: SCK 15, MOSI 16, MISO 17, RESET 19 (active high)")
-        print("PWM0 18 | UART0 console | UART1 Dock | UART2 header | SPI CS1 | I2C0")
+        print("UART0 console | UART1 Dock | SPI CS1 | I2C0")
+        for group in MUX_MODES:
+            if mux_file(group).is_file():
+                print(group, mux_mode(group))
         run("gpioinfo")
         return
     pin = args.pin
     check_bank(pin)
+    if pin in SHARED and mux_mode(SHARED[pin]) != "gpio":
+        raise RuntimeError(f"Select 'omega mux set {SHARED[pin]} gpio' first")
     directory = GPIO / f"gpio{pin}"
     owned = RUN / f"pin-{pin}"
-    if args.mode == "get":
-        if owned.exists() and directory.is_dir():
-            print(read(directory / "value"))
-            return
-        import gpiod
-
-        with gpiod.Chip(
-            f"10000600.gpio-bank{pin // 32}", gpiod.Chip.OPEN_BY_LABEL
-        ) as chip:
-            line = chip.get_line(pin % 32)
-            line.request(consumer="omega", type=gpiod.LINE_REQ_DIR_IN)
-            try:
-                print(line.get_value())
-            finally:
-                line.release()
+    if args.mode in ("get", "direction"):
+        value = pin_info(pin, directory, args.mode == "direction")
+        command = getattr(args, "command", "")
+        if args.mode == "direction":
+            value = {"in": "input", "out": "output"}[value]
+            if command == "fast-gpio":
+                value = f"> Get direction GPIO{pin}: {value}"
+        elif command == "gpioctl":
+            value = f"Pin {pin} is " + ("HIGH" if value == "1" else "LOW")
+        elif command == "fast-gpio":
+            value = f"> Read GPIO{pin}: {value}"
+        print(value)
         return
     if args.mode == "release":
         if owned.exists() and directory.is_dir():
@@ -105,34 +181,38 @@ def gpio(args):
         return
     if directory.exists() and not owned.exists():
         raise RuntimeError("GPIO already exported by another application")
-    # The legacy kernel interface holds output levels across CLI invocations.
-    # Direction 'high'/'low' requests the initial level in one operation.
     if not directory.is_dir():
         write(GPIO / "export", pin)
         owned.touch(mode=0o600)
         wait_for(lambda: (directory / "direction").exists(), "GPIO export failed")
-    write(directory / "direction", "high" if args.value else "low")
+    # Request the initial output level in the direction transaction.
+    if args.mode == "input":
+        write(directory / "direction", "in")
+    else:
+        write(directory / "direction", "high" if args.value else "low")
 
 
 def pwm(args):
-    chips = [p for p in PWM.glob("pwmchip*") if "10005000.pwm" in str(p.resolve())]
-    if len(chips) != 1:
-        raise RuntimeError("Missing MT7628 PWM controller")
-    chip = chips[0]
-    channel = chip / "pwm0"
-    owner = RUN / "pwm0"
+    number = args.channel
+    group = SHARED[PWM_PADS[number]]
+    mode = "pwm" if number == 0 else "pwm23"
+    if args.mode == "set" and mux_mode(group) != mode:
+        raise RuntimeError(f"Select 'omega mux set {group} {mode}' first")
+    chip = pwm_chip()
+    channel = chip / f"pwm{number}"
+    owner = RUN / f"pwm{number}"
     if channel.exists() and not owner.exists():
-        raise RuntimeError("PWM0 already exported by another application")
+        raise RuntimeError(f"PWM{number} already exported by another application")
     if args.mode == "off":
         if channel.is_dir():
             write(channel / "enable", 0)
-            write(chip / "unexport", 0)
+            write(chip / "unexport", number)
             owner.unlink(missing_ok=True)
         return
     if not 10 <= args.hz <= 1000000 or not 0 <= args.percent <= 100:
         raise ValueError("Expected 10..1000000 Hz, duty 0..100 percent")
     if not channel.exists():
-        write(chip / "export", 0)
+        write(chip / "export", number)
         owner.touch(mode=0o600)
         wait_for(lambda: (channel / "enable").exists(), "PWM export failed")
     period = 1000000000 // args.hz
@@ -436,17 +516,24 @@ def parser():
     main.set_defaults(func=status)
     pins = group("gpio", gpio)
     pins.add_parser("list")
-    for action in ["get", "set", "release"]:
+    for action in ["get", "set", "input", "direction", "release"]:
         pin = pins.add_parser(action)
-        pin.add_argument("pin", type=int, choices=PINS)
+        pin.add_argument("pin", type=int, choices=(*PINS, *SHARED))
         if action == "set":
             pin.add_argument("value", type=int, choices=(0, 1))
     light = commands.add_parser("led")
     light.set_defaults(func=led)
     light.add_argument("mode", choices=("on", "off", "timer", "heartbeat"))
+    groups = group("mux", mux)
+    groups.add_parser("get").add_argument("group", nargs="?", choices=MUX_MODES)
+    switch = groups.add_parser("set")
+    switch.add_argument("group", choices=MUX_MODES)
+    switch.add_argument("function")
     pulse = group("pwm", pwm)
-    pulse.add_parser("off")
+    off = pulse.add_parser("off")
     duty = pulse.add_parser("set")
+    for cmd in (off, duty):
+        cmd.add_argument("--channel", type=int, choices=PWM_PADS, default=0)
     duty.add_argument("hz", type=int)
     duty.add_argument("percent", type=int)
     dock = group("arduino", arduino)
@@ -472,8 +559,53 @@ def parser():
     return root
 
 
+def arguments(program, argv):
+    """Support common Onion command spellings without granting arbitrary pad access."""
+    if program == "omega2-ctrl":
+        if not argv or argv[0] != "gpiomux":
+            raise ValueError("Usage: omega2-ctrl gpiomux get [group] | set group mode")
+        argv = ["mux", *argv[1:]]
+    elif program == "arduino-dock":
+        argv = ["arduino", *argv]
+    elif program in ("gpioctl", "fast-gpio"):
+        forms = {
+            "gpioctl": {
+                "dirin": ("input",),
+                "get": ("get",),
+                "dirout": ("set", "0"),
+                "dirout-low": ("set", "0"),
+                "dirout-high": ("set", "1"),
+                "set": ("set", "1"),
+                "clear": ("set", "0"),
+                "release": ("release",),
+            },
+            "fast-gpio": {
+                "set-input": ("input",),
+                "set-output": ("set", "0"),
+                "get-direction": ("direction",),
+                "read": ("get",),
+                "release": ("release",),
+            },
+        }
+        if program == "fast-gpio" and len(argv) == 3 and argv[0] == "set":
+            argv = ["gpio", *argv]
+        elif program == "fast-gpio" and len(argv) == 4 and argv[0] == "pwm":
+            by_pad = {str(pin): channel for channel, pin in PWM_PADS.items()}
+            if argv[1] not in by_pad:
+                raise ValueError("Hardware PWM uses GPIO18, GPIO20 or GPIO21")
+            argv = ["pwm", "set", *argv[2:], "--channel", str(by_pad[argv[1]])]
+        elif len(argv) == 2 and argv[0] in forms[program]:
+            action, *value = forms[program][argv[0]]
+            argv = ["gpio", action, argv[1], *value]
+        else:
+            raise ValueError(f"Unsupported {program} command. See omega gpio --help")
+    args = parser().parse_args(argv)
+    args.command = program
+    return args
+
+
 def main():
-    args = parser().parse_args()
+    args = arguments(Path(sys.argv[0]).name, sys.argv[1:])
     if os.geteuid():
         sys.exit("Run omega as root")
     os.umask(0o077)

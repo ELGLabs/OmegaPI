@@ -3,11 +3,13 @@
 set -euo pipefail
 cd /linux
 for path in drivers/clk/ralink/clk-mtmips.c include/dt-bindings/clock/mediatek,mtmips-sysc.h \
-    drivers/spi/spidev.c drivers/gpio/gpio-mt7621.c drivers/nvmem/Makefile drivers/net/wireless/mediatek/mt76/mt7603/soc.c; do
+    drivers/pinctrl/Makefile drivers/spi/spidev.c drivers/gpio/gpio-mt7621.c drivers/nvmem/Makefile drivers/net/wireless/mediatek/mt76/mt7603/soc.c; do
     test -f "$path.upstream" || cp "$path" "$path.upstream"
     cp "$path.upstream" "$path"
 done
 patch --batch -p1 </work/patches/101-clk-ralink-mtmips-add-pwm-clocks-for-mt76x8.patch
+cp /work/src/omega-pins.c drivers/pinctrl/omega-pins.c
+echo 'obj-$(CONFIG_SOC_MT7620) += omega-pins.o' >>drivers/pinctrl/Makefile
 cp /work/src/omega-factory.c drivers/nvmem/omega-factory.c
 echo 'obj-$(CONFIG_SOC_MT7620) += omega-factory.o' >>drivers/nvmem/Makefile
 python3 - <<'PY'

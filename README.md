@@ -14,7 +14,7 @@ For an installation that keeps packages and files across restarts, use the [opti
 
 ## Use the board
 
-The hardware profile enables the MT7688 Wi-Fi radio with per-board calibration, DSA Ethernet, GPIO, the status LED and button, PWM0, I²C, SPI CS1, all three UARTs, the Arduino Dock 2 ISP interface and USB host drivers. The [hardware guide](docs/peripherals.md) lists pin assignments, commands and verification status. Start with these read-only checks on Debian.
+The hardware profile enables the MT7688 Wi-Fi radio with per-board calibration, DSA Ethernet, GPIO, the status LED and button, PWM0, optional PWM2/3, I²C, SPI CS1, all three UARTs, the Arduino Dock 2 ISP interface and USB host drivers. The [hardware guide](docs/peripherals.md) lists pin assignments, verification status and the supported subset of `gpioctl`, `fast-gpio`, `omega2-ctrl` and `arduino-dock`. Start with these read-only checks on Debian.
 
 ```sh
 omega status

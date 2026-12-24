@@ -21,7 +21,7 @@ lsusb -t
 | General I/O | `/dev/gpiochip0` and bank 1 | The CLI accepts free GPIO 0–3, 14, 35–37. Availability on headers depends on the carrier. |
 | System LED | `/sys/class/leds/amber:system` | GPIO44, active low |
 | SW_RST | `/dev/input/event*` | GPIO38, active high. Reports KEY_RESTART. No factory reset handler in Debian. |
-| PWM0 | `/sys/class/pwm/pwmchip*/pwm0` | GPIO18. Other channels conflict with the Arduino reset and UART2. |
+| PWM0 | `/sys/class/pwm/pwmchip*/pwm0` | GPIO18. PWM2 and PWM3 share GPIO20 and 21 with UART2. PWM1 stays off the Dock reset pin. |
 | UART0 | `/dev/ttyS0` | Console, GPIO12/13 at 115200 8N1 |
 | UART1 | `/dev/ttyS1` | Arduino Dock, GPIO45/46 |
 | UART2 | `/dev/ttyS2` | GPIO20/21 |
@@ -53,7 +53,38 @@ omega pwm off
 
 `set` holds the value after the command exits. `release` returns a pin owned by the CLI to input. Raw `gpiod` tools support line inspection and edge events. Global GPIO numbers are fixed on this board to keep Bookworm AVRDUDE's legacy interface usable. Other GPIO users should prefer the character device. Use `python3` with `gpiod`, `smbus`, `spidev` or `serial` for applications.
 
-The image has a fixed pin map. It does not expose arbitrary memory writes. For a different combination of shared functions, adjust [the board device tree](../src/omega-sd.dtsi) and rebuild. GPIO19 is kept out of the PWM group for the Dock.
+### Switch expansion functions
+
+`omega mux get` reports the two switchable groups. GPIO18 starts as PWM0. GPIO20 and GPIO21 start as UART2. Stop users of those interfaces before changing their mode. Release exported lines and turn off the PWM channel before switching back. The kernel uses explicitly named pinctrl states and refuses to take GPIO lines held by other applications. Reboot restores the board defaults.
+
+```sh
+omega mux get
+omega mux set pwm0 gpio
+omega gpio input 18
+omega gpio get 18
+omega gpio release 18
+omega mux set pwm0 pwm
+omega mux set uart2 pwm23
+omega pwm set 1000 25 --channel 2
+omega pwm off --channel 2
+omega mux set uart2 uart
+```
+
+`omega mux set uart2 gpio` releases both UART2 pins for general I/O. For other assignments, adjust [the board device tree](../src/omega-sd.dtsi) and rebuild. UART0, UART1, the Dock reset line, I²C, SPI and SD are excluded from runtime switching. The tools do not use `/dev/mem`.
+
+### Onion command compatibility
+
+These entry points cover common [GPIO commands](https://documentation.onioniot.com/omega2-legacy/Doing-Stuff/Using-GPIOs/) and [pin multiplexing](https://documentation.onioniot.com/omega2-docs/hardware-interfaces/pin-multiplexing/). They call the same Linux interfaces and apply the same pin restrictions as `omega`.
+
+| Command | Supported forms |
+| --- | --- |
+| `gpioctl` | `dirin`, `dirout`, `dirout-high`, `dirout-low`, `get`, `set`, `clear`, `release` followed by the pin number |
+| `fast-gpio` | `set-input PIN`, `set-output PIN`, `get-direction PIN`, `read PIN`, `set PIN 0` or `set PIN 1`, `release PIN` |
+| `fast-gpio pwm PIN HZ PERCENT` | Hardware PWM on 18, 20 or 21 after selecting its PWM mode. Stop with `omega pwm off --channel N`. |
+| `omega2-ctrl gpiomux` | `get`, `set pwm0 gpio`, `set pwm0 pwm`, `set uart2 uart`, `set uart2 gpio`, `set uart2 pwm23` |
+| `arduino-dock` | Same subcommands and write confirmation as `omega arduino` |
+
+`dirout` and `set-output` start low. Use `dirout-high` for an initial high level. The compatibility commands provide shell syntax, without the direct register timing or software PWM of Onion’s original utility.
 
 ## Arduino Dock 2
 
