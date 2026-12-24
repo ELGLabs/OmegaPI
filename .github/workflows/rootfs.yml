@@ -52,7 +52,7 @@ jobs:
       - name: Show guest diagnostics on failure
         if: failure()
         run: |
-          for logfile in build/rebuild.*/build/{bootstrap,smoke}.log; do
+          for logfile in build/rebuild.*/build/{bootstrap,smoke,radio}.log; do
             if [[ -f "$logfile" ]]; then
               tail -n 70 "$logfile" | tr -d '\000\r' | sed 's/^/guest | /'
             fi

@@ -29,7 +29,7 @@ done
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
         echo '### Debian 12 · mipsel'
-        echo 'The 128 MiB MIPS Malta guest booted the new root filesystem and verified SysV init as PID 1.'
+        echo 'The 128 MiB MIPS Malta guest booted the new root filesystem and verified SysV init as PID 1. Two simulated wireless radios passed WPA2 association, DHCP, ICMP and teardown.'
         echo
         echo 'Download the images and matching sources from the artifacts section of this run.'
         echo 'Use the SquashFS and uImage from this same build. This is a RAM-boot image for the 128 MiB board.'

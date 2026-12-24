@@ -1,0 +1,28 @@
+#!/bin/bash
+# Add two mac80211_hwsim radios to the guest's test-only initrd.
+# No real radio, external packet interface or host kernel module is used.
+set -euo pipefail
+cd /work
+t=$(mktemp -d)
+mkdir -p "$t"/{modules,ramfs}
+tar -C "$t/modules" -xf build/malta-modules.tar
+cd "$t/ramfs"
+gzip -dc /work/build/test-initrd.gz | cpio -idm --no-absolute-filenames --quiet
+k=$(ls "$t/modules/lib/modules")
+depmod -b "$t/modules" "$k"
+for module in ctr ecb ghash_generic ccm cmac gcm mac80211_hwsim; do
+    modprobe -d "$t/modules" -S "$k" --show-depends "$module"
+done | awk '/^insmod / && !seen[$2]++ {print $2}' >"$t/radio"
+sed -i '/^exec \/early-init/d' init
+mkdir -p lib/firmware
+cp /work/build/firmware/regulatory.db* lib/firmware/
+while read -r path; do
+    cp "$path" lib/
+    name=$(basename "$path")
+    opts=
+    if [[ $name = mac80211_hwsim.ko ]]; then opts="radios=2"; fi
+    echo "insmod /lib/$name $opts || echo RADIO-ERROR-$name" >>init
+done <"$t/radio"
+echo 'exec /early-init' >>init
+chmod +x init
+find . -print0 | cpio --null -o --format=newc --quiet | gzip -1 >/work/build/radio-initrd.gz

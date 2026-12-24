@@ -42,6 +42,8 @@ fi
 if [[ "$mode" = all ]]; then
     guest env SMOKE=1 bash scripts/images.sh
     python3 scripts/ci-smoke.py
+    guest bash scripts/qemu-radio.sh
+    python3 tests/qemu-radio.py
 else
     guest bash scripts/images.sh
 fi
