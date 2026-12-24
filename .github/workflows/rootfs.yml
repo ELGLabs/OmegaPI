@@ -1,0 +1,85 @@
+name: Build Debian 12 rootfs
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/rootfs.yml'
+      - 'Dockerfile*'
+      - 'patches/**'
+      - 'scripts/**'
+      - 'src/**'
+      - 'tests/**'
+  pull_request:
+    paths:
+      - '.github/workflows/rootfs.yml'
+      - 'Dockerfile*'
+      - 'patches/**'
+      - 'scripts/**'
+      - 'src/**'
+      - 'tests/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rootfs-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Bookworm mipsel · build and boot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - name: Check out the requested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the MIPS system emulator
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends qemu-system-mips
+          qemu-system-mipsel --version
+          docker version
+
+      - name: Bootstrap Debian, build the matching kernel, and boot in QEMU
+        id: images
+        run: ./scripts/rebuild.sh all
+
+      - name: Show guest diagnostics on failure
+        if: failure()
+        run: |
+          for logfile in build/rebuild.*/build/{bootstrap,smoke}.log; do
+            if [[ -f "$logfile" ]]; then
+              tail -n 70 "$logfile" | tr -d '\000\r' | sed 's/^/guest | /'
+            fi
+          done
+
+      - name: Collect matching sources and verify the download set
+        if: github.event_name != 'pull_request'
+        env:
+          WORKDIR: ${{ steps.images.outputs.workdir }}
+        run: ./scripts/ci-package.sh "$WORKDIR"
+
+      - name: Publish corresponding sources
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omegapi-sources-${{ github.sha }}
+          path: dist/sources/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish rootfs and matching RAM boot files
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omegapi-bookworm-mipsel-${{ github.sha }}
+          path: dist/images/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

@@ -1,0 +1,3 @@
+FROM omegapi-bookworm:local
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends build-essential flex bison bc libelf-dev libssl-dev device-tree-compiler u-boot-tools kmod libncurses-dev rsync lzop lz4 zstd && apt-get clean
+RUN DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends squashfs-tools && apt-get clean

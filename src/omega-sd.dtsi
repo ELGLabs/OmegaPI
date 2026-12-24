@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-2.0-only
+// Extra board wiring on top of upstream arch/mips/boot/dts/ralink/omega2p.dts.
+/ {
+    aliases { serial0 = &uart0; mmc0 = &sdcard; };
+    chosen {
+        bootargs = "console=ttyS0,115200n8 loglevel=7 panic=15";
+    };
+
+    vmmc_sd: regulator-vmmc {
+        compatible = "regulator-fixed";
+        regulator-name = "sd-vmmc";
+        regulator-min-microvolt = <3300000>;
+        regulator-max-microvolt = <3300000>;
+        regulator-always-on;
+    };
+
+    vqmmc_sd: regulator-vqmmc {
+        compatible = "regulator-fixed";
+        regulator-name = "sd-vqmmc";
+        regulator-min-microvolt = <3300000>;
+        regulator-max-microvolt = <3300000>;
+        regulator-always-on;
+    };
+
+    sdcard: mmc@10130000 {
+        compatible = "mediatek,mt7620-mmc";
+        reg = <0x10130000 0x4000>;
+        bus-width = <4>;
+        max-frequency = <24000000>;
+        no-1-8-v;
+        disable-wp;
+        non-removable;
+        no-mmc;
+        cap-sd-highspeed;
+        clocks = <&sysc MT76X8_CLK_MMC>, <&sysc MT76X8_CLK_MMC>;
+        clock-names = "source", "hclk";
+        interrupt-parent = <&intc>;
+        interrupts = <14>;
+        pinctrl-names = "default", "state_uhs";
+        pinctrl-0 = <&pinmux_sdmode_sdxc>;
+        pinctrl-1 = <&pinmux_sdmode_sdxc>;
+        resets = <&sysc 30>;
+        reset-names = "hrst";
+        vmmc-supply = <&vmmc_sd>;
+        vqmmc-supply = <&vqmmc_sd>;
+        status = "okay";
+    };
+};
+
+&uart1 { status = "disabled"; };
+&uart2 { status = "disabled"; };
+&uart0 { reg-io-width = <4>; no-loopback-test; };

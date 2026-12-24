@@ -1,0 +1,13 @@
+#!/bin/sh
+# This one-shot RAM test exposes the same local diagnostic UART as the stock image.
+# No network listener is installed. Run only once, and check the physical tty.
+[ "$(tty)" = /dev/ttyS0 ] || exit 1
+[ -f /run/omegapi-once ] || exec /sbin/agetty -L 115200 ttyS0 vt100
+unlink /run/omegapi-once || exit 1
+export HOME=/root SHELL=/bin/bash TERM=vt100 USER=root LOGNAME=root
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+cd /root || exit 1
+echo
+echo "OmegaPI temporary local UART console. Files changed in this session live in RAM."
+echo "Use 'passwd' before leaving this shell if you want to log in again before reboot."
+exec /bin/bash -l

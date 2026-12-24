@@ -1,0 +1,16 @@
+#!/bin/sh
+export PATH=/bin
+/bin/busybox --install -s /bin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+exec </dev/console >/dev/console 2>&1
+for m in ata_piix crc32c_generic jbd2 mbcache crc16 ext4; do
+    insmod /lib/$m.ko || echo "Failed $m"
+done
+i=0
+while [ ! -b /dev/sda ] && [ "$i" -lt 40 ]; do sleep 1; i=$((i+1)); done
+mount -t ext4 /dev/sda /target || { echo STAGE-MOUNT-ERROR; exec sh; }
+for i in sys dev; do mount -o move /$i /target/$i || exit 1; done
+umount /proc
+exec switch_root /target /second-stage
