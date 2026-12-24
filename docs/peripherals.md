@@ -128,4 +128,4 @@ The default overlay is volatile. Even on a [writable root](persistent-root.md), 
 
 ## Validation scope
 
-The build checks the hardware configuration, embedded device tree, RAM address ranges, firmware, matching root and kernel, SD path and transfer checksums. QEMU runs the Debian guest with 128 MiB and checks the target commands and language bindings. The Malta machine does not emulate the MT7688 Wi-Fi, Ethernet switch, pin controller or Dock. UART, bus and network data transfers to external devices require physical peers.
+The build checks the hardware configuration, embedded device tree, RAM address ranges, firmware, matching root and kernel, SD path and transfer checksums. QEMU runs the Debian guest with 128 MiB and checks the target commands and language bindings. Tests use two simulated radios, a GPIO bank and a read-only [Dock ISP model](build.md). They exercise the software protocol and leave the MT7688 radio, Ethernet switch, pin controller and physical Dock untested. UART, bus and network data transfers to external devices require physical peers.
