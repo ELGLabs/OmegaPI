@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-2.0-only
  * Built into the test kernel's initramfs. The SD card is only a carrier.
- * All writes in the booted system go to a tmpfs overlay.
+ * Writes use a tmpfs overlay unless a paired, separate disk is selected.
  */
 #include <sys/mount.h>
 #include <sys/ioctl.h>
@@ -38,6 +38,7 @@ static void die(const char *why)
 static void must(int ret, const char *step) { if (ret < 0) die(step); }
 
 #include "ram-fallback.h"
+#include "persistent.h"
 static int verify(int fd)
 {
     unsigned crc=~0u, count=0;
@@ -97,20 +98,31 @@ int main(int argc,char **argv,char **envp)
         must(fd,"reopen RAM image");
         must(verify(fd),"bad RAM root image");
     }
-    int loop=open("/dev/loop0",O_RDONLY);
-    must(loop,"open loop");
-    must(ioctl(loop,LOOP_SET_FD,fd),"assign loop");
-    close(fd);
-    must(mount("/dev/loop0","/base","squashfs",MS_RDONLY,0),"mount Debian");
-    close(loop);
-    must(mount("tmpfs","/ram","tmpfs",MS_NOSUID|MS_NODEV,uart ? "mode=0700,size=16m" : "mode=0700,size=40m"),"ram");
-    must(mkdir("/ram/upper",0755),"upper");
-    must(mkdir("/ram/work",0700),"work");
-    must(mount("overlay","/newroot","overlay",MS_NOATIME,
-        "lowerdir=/base,upperdir=/ram/upper,workdir=/ram/work"),"mount overlay");
+    const char *disk = uart ? NULL : persistent_root();
+    if (disk) {
+        close(fd);
+        must(umount2("/sd", 0), "detach SD carrier");
+    } else {
+        int loop=open("/dev/loop0",O_RDONLY);
+        must(loop,"open loop");
+        must(ioctl(loop,LOOP_SET_FD,fd),"assign loop");
+        close(fd);
+        must(mount("/dev/loop0","/base","squashfs",MS_RDONLY,0),"mount Debian");
+        close(loop);
+        must(mount("tmpfs","/ram","tmpfs",MS_NOSUID|MS_NODEV,uart ? "mode=0700,size=16m" : "mode=0700,size=40m"),"ram");
+        must(mkdir("/ram/upper",0755),"upper");
+        must(mkdir("/ram/work",0700),"work");
+        must(mount("overlay","/newroot","overlay",MS_NOATIME,
+            "lowerdir=/base,upperdir=/ram/upper,workdir=/ram/work"),"mount overlay");
+    }
     must(mount("tmpfs","/newroot/run","tmpfs",MS_NOSUID|MS_NODEV,"mode=0755,size=10m"),"run");
-    putfile("/newroot/run/omegapi-once","serial trial\n");
-    putfile("/newroot/run/omega-origin",uart?"Carrier UART tmpfs, squashfs /dev/loop0 lower, tmpfs upper\n":"Carrier " CARRIER " ext4 ro,noload\nDebian squashfs /dev/loop0 lower, tmpfs upper\n");
+    if (!disk)
+        putfile("/newroot/run/omegapi-once","serial trial\n");
+    if (disk)
+        putfile("/newroot/run/omega-origin",
+                "Carrier " CARRIER " ext4 ro,noload (detached)\nDebian ext4 persistent root\n");
+    else
+        putfile("/newroot/run/omega-origin",uart?"Carrier UART tmpfs, squashfs /dev/loop0 lower, tmpfs upper\n":"Carrier " CARRIER " ext4 ro,noload\nDebian squashfs /dev/loop0 lower, tmpfs upper\n");
     must(mount("/dev","/newroot/dev",0,MS_MOVE,0),"move dev");
     must(mount("/sys","/newroot/sys",0,MS_MOVE,0),"move sys");
     must(mount("/proc","/newroot/proc",0,MS_MOVE,0),"move proc");

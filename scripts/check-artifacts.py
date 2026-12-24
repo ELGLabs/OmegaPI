@@ -4,6 +4,8 @@
 import hashlib
 import lzma
 import re
+import sys
+import uuid
 import zlib
 from pathlib import Path
 
@@ -11,7 +13,7 @@ from payload import name_for
 from kermit_omega import LOAD, verify_image
 
 base = Path(__file__).resolve().parent.parent
-out = base / "out"
+out = Path(sys.argv[1]) if len(sys.argv) > 1 else base / "out"
 
 
 def need(value, desc):
@@ -72,6 +74,8 @@ for option in [
     "EFI_PARTITION",
     "USB_VIDEO_CLASS",
     "SND_USB_AUDIO",
+    "BLK_DEV_SD",
+    "USB_STORAGE",
     "USB_ACM",
     "USB_SERIAL_CH341",
     "KEYBOARD_GPIO",
@@ -120,6 +124,23 @@ raw = lzma.decompress(data[64:], format=lzma.FORMAT_ALONE)
 need(b"OMEGAPI-INIT RAM trial." in raw, "initramfs")
 need(b"Linux version 7.4.0-omegapi" in raw, "Linux build")
 need(f"/sd/omegapi-bookworm/{name_for(payload)}".encode() in raw, "SD path")
+if "debian-usb.ext4.xz" in verified:
+    selector = name_for(payload) + ".root"
+    need(selector in verified, "missing persistent-root selector")
+    need(
+        re.fullmatch(
+            rb"USB [a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\n",
+            (out / selector).read_bytes(),
+        ),
+        "USB UUID selector",
+    )
+    need(selector.encode() in raw and b"OmegaPI-Root-v1 " in raw, "disk boot support")
+    with lzma.open(out / "debian-usb.ext4.xz", "rb") as f:
+        superblock = f.read(1152)[1024:]
+    need(superblock[56:58] == b"\x53\xef", "USB ext4 superblock")
+    disk_id = uuid.UUID(bytes=superblock[104:120])
+    need((out / selector).read_text() == f"USB {disk_id}\n", "USB disk UUID mismatch")
+
 device = (out / "omega2s-128.dtb").read_bytes()
 for name in (
     b"mediatek,mt7620-mmc",

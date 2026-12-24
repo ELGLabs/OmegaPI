@@ -8,7 +8,9 @@ Boot Debian 12 Bookworm on an Onion Omega2S-series board using its existing U-Bo
 The hardware test reached a Debian root shell on an MT7688 module with **128 MiB RAM and 32 MiB SPI NOR**. The stock firmware and Linux device tree identify this configuration as `Onion Omega2+`. The builds here assume 128 MiB. Do not use them on a 64 MiB module.
 
 > [!WARNING]
-> This is a lab image. The first local UART session opens a root shell without a password. Keep physical access restricted. The root account is locked for normal logins. Onboard Wi-Fi and Ethernet start unconfigured. No SSH server or open access point runs by default. Changes to the 40 MiB RAM overlay disappear on reboot.
+> This is a lab image. In the default RAM trial, the first local UART session opens a root shell without a password. Keep physical access restricted. The RAM trial's root account starts locked for normal logins. Onboard Wi-Fi and Ethernet start unconfigured. No SSH server or open access point runs by default. Changes to the 40 MiB RAM overlay disappear on reboot.
+
+For an installation that keeps packages and files across restarts, use the [optional writable ext4 root](docs/persistent-root.md) on a separate USB partition or SD partition 2. It prompts for a root password at first boot. The original OpenWrt partition remains a read-only carrier under Debian.
 
 ## Use the board
 
@@ -33,6 +35,7 @@ The [experimental U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) add
 | --- | --- |
 | `debian12-mipsel.sqfs` | Compressed root filesystem used by the board |
 | `debian12-mipsel.tar.xz` | Same filesystem for extraction, inspection or customization |
+| `debian-usb.ext4.xz`, `debian12-<id>.sqfs.root` | Optional USB partition image and matching SD selector |
 | `omega2s-7.4-ram.uImage` | Legacy U-Boot RAM image with built-in device tree and initramfs |
 | `omega2s-128.dtb`, `linux-7.4-omega.config` | Board device tree and kernel configuration |
 | `uart-to-ram.bin`, `sd-upload-rx` | Helpers for the U-Boot RAM transfer and optional stock Linux SD upload |

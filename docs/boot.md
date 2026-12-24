@@ -70,6 +70,10 @@ The stock Onion monitor can run a small SD reader from RAM. This avoids a full k
 
 The diagnostic reads only a clean ext4 partition. A stock OpenWrt extroot may still have its journal recovery flag set after shutdown. If the diagnostic reports code 2, use the serial path. Never run a filesystem repair on a mounted card.
 
+## Optional writable Debian installation
+
+Use the [separate partition guide](persistent-root.md) before powering on. A matched installation stops at the local setup or login prompt. The serial helper releases the console after confirming PID 1. It does not send or save the password. The checks below describe the default RAM overlay.
+
 ## Confirm a native boot
 
 ```sh
