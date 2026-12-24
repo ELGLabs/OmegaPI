@@ -112,12 +112,16 @@ with (
         wait_for(prompt)
         send(f"sh -ex /tmp/rt || echo {label}-FAILED")
         success = f"\n{label}-PASS".encode()
-        ok = wait_for(success, f"\n{label}-FAILED".encode())
+        ok = wait_for(
+            success, f"\n{label}-FAILED".encode(), timeout=900 if gpio else 300
+        )
         send("/sbin/reboot")
         if p.wait(timeout=90) or ok != success:
             raise RuntimeError(f"Simulated {label} test failed. See {log_path}")
         if gpio:
-            print("Linux gpio-sim input, output, compatibility and cleanup passed")
+            print(
+                "GPIO direction, values, compatibility and read-only Dock ISP checks passed"
+            )
         else:
             print("Two virtual radios, WPA2, DHCP, ping and shutdown passed")
     finally:

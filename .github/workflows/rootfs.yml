@@ -49,7 +49,7 @@ jobs:
         id: images
         run: ./scripts/rebuild.sh all
 
-      - name: Check Linux 7.4 GPIO controls on an isolated Malta guest
+      - name: Check Linux 7.4 GPIO and Arduino Dock ISP on an isolated Malta guest
         env:
           WORKDIR: ${{ steps.images.outputs.workdir }}
         run: |

@@ -33,10 +33,31 @@ omega gpio direction 0
 if gpioctl dirout-high 19 2>/dev/null; then exit 13; fi
 if omega gpio set 11 1 2>/dev/null; then exit 14; fi
 if fast-gpio set 9 1 2>/dev/null; then exit 15; fi
-# There is no AVR in the simulator. Confirm a no-write probe returns
+# The simulated AVR starts disconnected. Confirm a no-write probe returns
 # through AVRDUDE's no-response path and releases all four ISP pins.
 if omega arduino signature >/tmp/isp.log 2>&1; then exit 16; fi
 grep -q "AVR device not responding" /tmp/isp.log
 for pin in 15 16 17 19; do test ! -d "/sys/class/gpio/gpio$pin"; done
+# Connect the test-only ISP model and then select a wrong signature.
+for pin in 31 30; do echo "$pin" >/sys/class/gpio/export; done
+echo high >/sys/class/gpio/gpio31/direction
+echo high >/sys/class/gpio/gpio30/direction
+if omega arduino signature >/tmp/wrong.log 2>&1; then exit 17; fi
+grep -qi '0x1e9514' /tmp/wrong.log
+echo low >/sys/class/gpio/gpio30/direction
+arduino-dock signature >/tmp/good.log 2>&1 || { cat /tmp/good.log; exit 18; }
+grep -qi '0x1e950f' /tmp/good.log
+printf '%s\n' ':10000000000102030405060708090A0B0C0D0E0F78' ':00000001FF' >/tmp/dock.hex
+# AVRDUDE trims erased trailing flash. Validate its full read against an
+# independent Intel HEX record, then use its result as verify input.
+omega arduino backup /tmp/backup.hex 2>/tmp/backup.log || { tail -8 /tmp/backup.log; exit 19; }
+sed 's/\r$//' /tmp/backup.hex >/tmp/actual.hex
+cmp /tmp/dock.hex /tmp/actual.hex
+omega arduino verify /tmp/backup.hex
+if omega arduino backup /tmp/backup.hex >/dev/null 2>&1; then exit 21; fi
+echo AVR-ISP-PASS
+for pin in 15 16 17 19; do test ! -d "/sys/class/gpio/gpio$pin"; done
+for pin in 31 30; do echo "$pin" >/sys/class/gpio/unexport; done
+if dmesg | grep -q 'Omega-ISP unexpected'; then exit 20; fi
 echo 0 > "$root/live"
 echo GPIO-PASS

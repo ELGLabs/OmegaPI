@@ -20,6 +20,8 @@ sed -e 's/gc->base = -1;/gc->base = 0;/' \
     "$sim.omegapi-orig" >"$sim"
 grep -q 'gc->base = 0;' "$sim"
 grep -q '10000600.gpio-bank0' "$sim"
+cp /work/tests/avr-sim.h drivers/gpio/
+python3 /work/tests/avr-sim.py
 cp /work/tests/malta-gpio.config .config
 test -x /work/build/qemu-init-test
 cat >early.list <<'LIST'
