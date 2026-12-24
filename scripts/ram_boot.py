@@ -5,6 +5,7 @@ import sys
 import time
 import traceback
 
+from payload import carrier_name
 from serial_io import ROOT, Link
 
 UBOOT_RATE = 119048  # 40 MHz / 16 / floor(40 MHz / 16 / 115200)
@@ -39,9 +40,10 @@ def ram(link, log, trace, data):
     helptext = link.read_to(UBOOT, 7)
     save_console(trace, helptext)
     if b"Unknown command 'loadb'" in helptext:
-        from ram_uart import receive
+        from ram_uart import read_sd, receive
 
-        receive(link, log, data)
+        if "--sd" not in sys.argv or not read_sd(link, log, data):
+            receive(link, log, data)
     else:
         if not re.search(
             rb"loadb\s*[-:]|[Kk]ermit|load binary file over serial line", helptext
@@ -197,8 +199,11 @@ def main():
             with Link(log) as link:
                 if sys.argv[1] == "halt-watch":
                     link.shell("")
+                    name = carrier_name(
+                        (ROOT / "out/rootfs.sha256").read_text().split()[0]
+                    )
                     reply = link.shell(
-                        'cat /tmp/sysinfo/model; grep " /overlay ext4 " /proc/mounts; sha256sum /overlay/omegapi-bookworm/debian12-mipsel.sqfs',
+                        f'cat /tmp/sysinfo/model; grep " /overlay ext4 " /proc/mounts; sha256sum /overlay/omegapi-bookworm/{name}',
                         90,
                     )
                     checksum = (

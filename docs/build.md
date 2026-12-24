@@ -4,10 +4,10 @@
 
 1. The [workflow](../.github/workflows/rootfs.yml) runs on Ubuntu 24.04 with read-only repository permissions. It installs QEMU and builds two Debian Bookworm Docker layers. The actions are pinned by commit.
 2. [prepare.sh](../scripts/prepare.sh) verifies the Debian archive signature and runs the foreign first stage of debootstrap for little-endian MIPS. It downloads the Debian Malta kernel and matching modules for the emulator.
-3. An offline MIPS guest configures packages in a disposable virtual disk. The guest writes the root archive to a second disk and unmounts it before shutdown. The host extracts the archive using debugfs. This requires neither a physical disk nor host binfmt registration.
+3. An offline MIPS guest configures packages in a disposable virtual disk. The guest sees only the 185 or so signed-archive package entries already fetched for that build, reducing emulated dependency scans. The guest writes the root archive to a second disk and unmounts it before shutdown. The host extracts the archive using debugfs. This requires neither a physical disk nor host binfmt registration.
 4. [pack-root.sh](../scripts/pack-root.sh) configures SysV init, the local console, package manifests and a volatile development environment. The tar archive preserves numeric ownership and extended attributes. The board uses the XZ-compressed SquashFS. Inspect or customize the tarball in an empty Linux directory with GNU tar.
-5. Linux 7.4 is verified against the SHA-256 pinned in [rebuild.sh](../scripts/rebuild.sh). The build enables FPU emulation for the MIPS 24KEc, SD, ext4, loop, SquashFS and OverlayFS. It embeds the device tree and initramfs. The receiver and kernel are paired with the generated root image.
-6. The offline smoke test boots the same SquashFS using an emulated 24KEc with 128 MiB RAM and a Debian Malta kernel. It checks that Debian reaches a console with SysV init as PID 1. The board uses the MT7688 uImage, which is separately checked for type, checksums, load address, device tree and initramfs.
+5. Linux 7.4 is verified against the SHA-256 pinned in [rebuild.sh](../scripts/rebuild.sh). The build enables FPU emulation for the MIPS 24KEc, SD, ext4, loop, SquashFS and OverlayFS. It embeds the device tree, initramfs, signed regulatory database and pinned MT7628 firmware. The firmware hashes and license are checked by [fetch-firmware.sh](../scripts/fetch-firmware.sh). The receiver and kernel are paired with the generated root image.
+6. The offline smoke test boots the same SquashFS using an emulated 24KEc with 128 MiB RAM and a Debian Malta kernel. It checks that Debian reaches a console with SysV init as PID 1, then runs `omega-selftest` to validate the Python bindings, board utilities, firmware files and AVRDUDE programmer definition. The board uses the MT7688 uImage, which is separately checked for type, checksums, load address, device tree and initramfs.
 7. Pushes to `main` that affect the build and manual dispatches publish artifacts. Pull requests build and test without publishing. Source bundles are uploaded before binary artifacts. The workflow requires no repository secrets, has no release permission and never connects to physical hardware.
 
 ## Files worth changing
@@ -19,6 +19,9 @@
 | Change the serial development console | [src/console](../src/console) |
 | Configure SD and serial pins | [src/omega-sd.dtsi](../src/omega-sd.dtsi) |
 | Inspect the MT7688 driver changes | [scripts/prepare-mmc.sh](../scripts/prepare-mmc.sh) |
+| Update the board tools | [src/omega.py](../src/omega.py) |
+| Inspect the read-only factory provider | [src/omega-factory.c](../src/omega-factory.c) |
+| Check the GPIO, SPI and wireless changes | [scripts/prepare-hardware.sh](../scripts/prepare-hardware.sh) |
 | Select built-in kernel features | [scripts/configure-kernel.sh](../scripts/configure-kernel.sh) |
 | Inspect the SD, loop and overlay handoff | [src/init.c](../src/init.c) |
 

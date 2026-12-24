@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Extra board wiring on top of upstream arch/mips/boot/dts/ralink/omega2p.dts.
 / {
-    aliases { serial0 = &uart0; mmc0 = &sdcard; };
+    aliases { serial0 = &uart0; serial1 = &uart1; serial2 = &uart2;
+        i2c0 = &i2c; spi0 = &spi; mmc0 = &sdcard; };
     chosen {
-        bootargs = "console=ttyS0,115200n8 loglevel=7 panic=15";
+        bootargs = "console=ttyS0,115200n8 loglevel=7 panic=15 net.ifnames=0";
     };
 
     vmmc_sd: regulator-vmmc {
@@ -47,6 +48,142 @@
     };
 };
 
-&uart1 { status = "disabled"; };
-&uart2 { status = "disabled"; };
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
 &uart0 { reg-io-width = <4>; no-loopback-test; };
+&uart1 { reg-io-width = <4>; no-loopback-test; status = "okay"; };
+&uart2 { reg-io-width = <4>; no-loopback-test; status = "okay"; };
+&watchdog { status = "okay"; };
+&i2c { status = "okay"; clock-frequency = <100000>; };
+
+&pinmux {
+    dock_gpio: dock-gpio-pins {
+        /* SPI slave pads 14-17, PERST 36, WDT 38, WLED 35 and 44. */
+        pinctrl-single,bits = <0 0x4 0xc>, <0 0x10000 0x10000>,
+                              <0 0x4000 0x4000>, <4 0x10000 0x30000>,
+                              <4 0x1 0x3>;
+    };
+};
+
+&gpio {
+    pinctrl-names = "default";
+    pinctrl-0 = <&pinmux_gpio_gpio &pinmux_i2s_gpio &pinmux_pwm1_gpio
+                 &pinmux_refclk_gpio &dock_gpio>;
+};
+
+&spi {
+    status = "okay";
+    pinctrl-0 = <&pinmux_spi_spi &pinmux_spi_cs1_cs>;
+    factory@0 {
+        compatible = "onion,omega2-factory";
+        reg = <0>;
+        spi-max-frequency = <10000000>;
+        #address-cells = <1>;
+        #size-cells = <1>;
+        wifi_eeprom: eeprom@0 { reg = <0 0x400>; };
+        eth_mac: macaddr@28 { reg = <0x28 6>; };
+    };
+    expansion@1 {
+        compatible = "onion,omega2-expansion";
+        reg = <1>;
+        spi-max-frequency = <10000000>;
+    };
+};
+
+&wmac {
+    status = "okay";
+    nvmem-cells = <&wifi_eeprom>;
+    nvmem-cell-names = "eeprom";
+};
+
+/ {
+    leds {
+        compatible = "gpio-leds";
+        system {
+            label = "amber:system";
+            gpios = <&gpio 44 GPIO_ACTIVE_LOW>;
+            default-state = "on";
+        };
+    };
+
+    keys {
+        compatible = "gpio-keys";
+        button-reset {
+            label = "reset";
+            gpios = <&gpio 38 GPIO_ACTIVE_HIGH>;
+            linux,code = <KEY_RESTART>;
+            debounce-interval = <40>;
+        };
+    };
+
+    pwm@10005000 {
+        compatible = "mediatek,mt7628-pwm";
+        reg = <0x10005000 0x1000>;
+        #pwm-cells = <2>;
+        clocks = <&sysc MT76X8_CLK_PWM_TOP>, <&sysc MT76X8_CLK_PWM_MAIN>,
+                 <&sysc MT76X8_CLK_PWM_CH1>, <&sysc MT76X8_CLK_PWM_CH2>,
+                 <&sysc MT76X8_CLK_PWM_CH3>, <&sysc MT76X8_CLK_PWM_CH4>;
+        clock-names = "top", "main", "pwm1", "pwm2", "pwm3", "pwm4";
+        /* Only PWM0. The Dock uses PWM1's pad as active-high AVR reset. */
+        pinctrl-names = "default";
+        pinctrl-0 = <&pinmux_pwm0_pwm>;
+    };
+
+    usb@101c1000 {
+        compatible = "generic-ohci";
+        reg = <0x101c1000 0x1000>;
+        phys = <&usb_phy>;
+        phy-names = "usb";
+        interrupt-parent = <&intc>;
+        interrupts = <18>;
+    };
+
+    ethernet@10100000 {
+        compatible = "ralink,rt5350-eth";
+        reg = <0x10100000 0x10000>;
+        interrupt-parent = <&cpuintc>;
+        interrupts = <5>;
+        resets = <&sysc 21>;
+        reset-names = "fe";
+        #address-cells = <1>;
+        #size-cells = <0>;
+        gmac0: mac@0 {
+            compatible = "mediatek,eth-mac";
+            reg = <0>;
+            nvmem-cells = <&eth_mac>;
+            nvmem-cell-names = "mac-address";
+            phy-mode = "gmii";
+            fixed-link {
+                speed = <1000>;
+                full-duplex;
+            };
+        };
+    };
+
+    switch@10110000 {
+        compatible = "mediatek,mt7628-esw";
+        reg = <0x10110000 0x8000>;
+        resets = <&sysc 23>, <&sysc 24>;
+        reset-names = "esw", "ephy";
+        ethernet-ports {
+            #address-cells = <1>;
+            #size-cells = <0>;
+            /* EPHY1-4 share pads with the SD card. */
+            ethernet-port@0 {
+                reg = <0>;
+                label = "lan0";
+                phy-mode = "internal";
+            };
+            ethernet-port@6 {
+                reg = <6>;
+                phy-mode = "internal";
+                ethernet = <&gmac0>;
+                fixed-link {
+                    speed = <1000>;
+                    full-duplex;
+                };
+            };
+        };
+    };
+};

@@ -5,10 +5,10 @@ This guide targets the **128 MiB MT7688** board, the original Onion 4.3.0.3 U-Bo
 ## Prepare a matching set
 
 1. Check out the revision recorded in the artifact's `REVISION` in a fresh directory. Extract the artifact directly into `out/`. You should see `out/SHA256SUMS`, not another directory under `out/`. Verify with `./scripts/verify-local.sh`.
-2. On the first ext4 partition of the microSD card, create the directory `omegapi-bookworm` at its root. Place `debian12-mipsel.sqfs` inside. Do not write the archive or the kernel over a block device. The existing OpenWrt extroot and its data can stay in place.
+2. On the first ext4 partition of the microSD card, create the directory `omegapi-bookworm` at its root. Copy the file from `out/debian12-mipsel.sqfs` as `debian12-<id>.sqfs` inside. Obtain the ID with `cut -c1-16 out/rootfs.sha256`. Do not write the archive or the kernel over a block device. The existing OpenWrt extroot and its data can stay in place.
 3. Use the board's UART0 with an appropriate 3.3 V USB–UART adapter and a separate power supply. Check [Onion's serial console instructions](https://docs.onion.io/omega2-docs/connecting-to-the-omega-terminal.html). Keep the adapter attached while switching board power.
 
-The SD path under an existing OpenWrt extroot is `/overlay/omegapi-bookworm/debian12-mipsel.sqfs`. If a previous build already exists, preserve it separately on the host and use its original matching kernel. A different root image requires its matching kernel.
+The SD path under an existing OpenWrt extroot is `/overlay/omegapi-bookworm/debian12-<id>.sqfs`. Older images can coexist on the same card. Leave any previous `debian12-mipsel.sqfs` file in place for its original matching kernel. A different root image requires its matching kernel.
 
 ## On the Mac
 
@@ -38,7 +38,7 @@ The last mode checks the board profile, SD mount and SHA-256, then requests an o
 
 With the board **off**, hold SW_RST/WPS_RST (GPIO38), apply power and release the button when the menu appears, typically 2–3 seconds. **Do not hold this button while OpenWrt runs.** It can trigger a [factory reset](https://docs.onion.io/omega2-docs/factory-reset.html). The tested firmware's button script used a five-second threshold. The host selects the command-line entry only after matching the menu text.
 
-The wrapper returns as soon as Screen launches the transfer. Monitor progress with `tail -f build/board-boot.log`. The kernel transfer takes roughly five minutes via the legacy monitor. Wait for `DEBIAN-BOOT-OK` before using the serial shell.
+The wrapper returns as soon as Screen launches the transfer. Monitor progress with `tail -f build/board-boot.log`. The kernel transfer takes roughly eight minutes via the legacy monitor. Wait for `DEBIAN-BOOT-OK` before using the serial shell.
 
 
 ## Optional SD upload through OpenWrt
@@ -57,7 +57,18 @@ After `COMPLETE`, stop following the log and send the full file.
 tail -f build/transfer-send.log
 ```
 
-The host checks the SHA-256 of an existing partial transfer before resuming it. It checks each frame's CRC and the completed file's SHA-256 before renaming it. It refuses to replace an existing final image. The physical test took about 17 minutes for the SD transfer.
+The host checks the SHA-256 of an existing partial transfer before resuming it. It checks each frame's CRC and the completed file's SHA-256 before renaming it. It refuses to replace an existing final image. Allow about 31 minutes at 500000 baud for a 59 MiB image. Keep the console idle and wait for `COMPLETE`.
+
+## Optional SD kernel
+
+The stock Onion monitor can run a small SD reader from RAM. This avoids a full kernel upload on each trial. It still requires a manual boot-menu entry. The separate [SD-first fork](https://github.com/ELGLabs/omega2-bootloader) implements unattended SD boot in the normal power-on branch. The original monitor stays installed during this procedure.
+
+1. Place your matched root on SD as above. At the root of the **same partition**, copy `out/omega2s-7.4-ram.uImage` to `omegapi-bookworm/omega.uimg`. Alternatively, at the stock OpenWrt shell, run `./scripts/screen-port.sh upload kernel 500000` and wait for `COMPLETE` in `build/transfer-kernel.log`. It checks the root hash first and refuses to replace any existing `omega.uimg`.
+2. Get the diagnostic from [the paired U-Boot revision](https://github.com/ELGLabs/omega2-bootloader/tree/19a1362) using `./omegapi/build.sh` in that repository or download its [Actions artifact](https://github.com/ELGLabs/omega2-bootloader/actions/runs/51669333571). Copy only `build/sd-read.bin` to `build/sd-read.bin` in the OmegaPI checkout. The host script checks its pinned SHA-256 before use.
+3. Use `./scripts/screen-port.sh ram_boot halt-watch --sd` from a stock OpenWrt shell, or `./scripts/screen-port.sh ram_boot prompt --sd` at the original U-Boot prompt. Follow the power instructions above only after an orderly halt.
+4. Check `build/board-boot.log` for `Read the kernel from SD`. The helper confirms the RAM CRC against your local image before booting. If the diagnostic reports an unsupported card or filesystem, the helper falls back to the serial kernel transfer. A CRC mismatch stops the trial.
+
+The diagnostic reads only a clean ext4 partition. A stock OpenWrt extroot may still have its journal recovery flag set after shutdown. If the diagnostic reports code 2, use the serial path. Never run a filesystem repair on a mounted card.
 
 ## Confirm a native boot
 
@@ -80,4 +91,4 @@ Expect `7.4.0-omegapi`, a 12.x release, `mipsel`, `/usr/sbin/init`, and a read-o
 - U-Boot has a `bootm` command but can report `Unknown command 'loadb'`. For that monitor, the helper uses a 768-byte RAM receiver, checks the addresses and CRC32 of the receiver and kernel, then boots from RAM. Other U-Boot versions may support Kermit. Do not use flash recovery to load this image.
 - A failed transmission can leave the device waiting at the U-Boot prompt. After the helper stops, confirm the prompt and retry with `ram_boot prompt`. Do not type into an active transfer.
 - If the SD image is missing or fails validation, the initramfs requests the matching SquashFS over UART and holds it in RAM. This consumes additional memory and takes longer. The system may request a reboot if recovery fails.
-- Read access was verified on one SDHC card. Flash, onboard networking, unattended boot and persistent Debian writes are outside this trial.
+- Read access was verified on one SDHC card. This trial keeps all Debian writes in RAM. Network interfaces start unconfigured. See the [hardware guide](peripherals.md) for interface names and tests.

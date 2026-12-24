@@ -3,9 +3,11 @@ set -euo pipefail
 cd /work
 t=$(mktemp -d)
 mkdir -p "$t"/{fs/omegapi-bookworm,modules,ramfs}
-cp out/debian12-mipsel.sqfs "$t/fs/omegapi-bookworm/"
+name=$(sed -n 's/^#define PAYLOAD_FILE "\(.*\)"$/\1/p' build/payload.h)
+[[ $name =~ ^debian12-[0-9a-f]{16}\.sqfs$ ]]
+cp out/debian12-mipsel.sqfs "$t/fs/omegapi-bookworm/$name"
 test ! -f build/qemu-ready.ext4 || mv build/qemu-ready.ext4 build/qemu-last.ext4
-truncate -s 64M build/qemu-ready.ext4
+truncate -s 160M build/qemu-ready.ext4
 mkfs.ext4 -q -m0 -F -d "$t/fs" build/qemu-ready.ext4
 tar -C "$t/modules" -xf build/malta-modules.tar
 cd "$t/ramfs"

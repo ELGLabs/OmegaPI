@@ -10,7 +10,7 @@
 #ifndef CARRIER
 #define CARRIER "/dev/mmcblk0p1"
 #endif
-#define IMAGE "/sd/omegapi-bookworm/debian12-mipsel.sqfs"
+#define IMAGE "/sd/omegapi-bookworm/" PAYLOAD_FILE
 static unsigned char buf[32768];
 static unsigned table[256];
 
@@ -103,7 +103,7 @@ int main(int argc,char **argv,char **envp)
     close(fd);
     must(mount("/dev/loop0","/base","squashfs",MS_RDONLY,0),"mount Debian");
     close(loop);
-    must(mount("tmpfs","/ram","tmpfs",MS_NOSUID|MS_NODEV,"mode=0700,size=40m"),"ram");
+    must(mount("tmpfs","/ram","tmpfs",MS_NOSUID|MS_NODEV,uart ? "mode=0700,size=16m" : "mode=0700,size=40m"),"ram");
     must(mkdir("/ram/upper",0755),"upper");
     must(mkdir("/ram/work",0700),"work");
     must(mount("overlay","/newroot","overlay",MS_NOATIME,

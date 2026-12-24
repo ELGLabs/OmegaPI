@@ -22,8 +22,9 @@ git rev-parse HEAD >dist/images/REVISION
 cp dist/images/REVISION dist/sources/
 for dir in dist/images dist/sources; do
     cp LICENSE THIRD_PARTY.md "$dir/"
+    cp "$workdir/build/firmware/LICENSE" "$dir/LICENSE.ralink"
 done
-(cd dist/images && shasum -a 256 REVISION LICENSE THIRD_PARTY.md >>SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+(cd dist/images && shasum -a 256 REVISION LICENSE LICENSE.ralink THIRD_PARTY.md >>SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 (cd dist/sources && shasum -a 256 -- * > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {

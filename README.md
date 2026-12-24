@@ -8,7 +8,20 @@ Boot Debian 12 Bookworm on an Onion Omega2S-series board using its existing U-Bo
 The hardware test reached a Debian root shell on an MT7688 module with **128 MiB RAM and 32 MiB SPI NOR**. The stock firmware and Linux device tree identify this configuration as `Onion Omega2+`. The builds here assume 128 MiB. Do not use them on a 64 MiB module.
 
 > [!WARNING]
-> This is a lab image. The first local UART session opens a root shell without a password. Keep physical access restricted. The root account is locked for normal logins. Onboard Wi-Fi and Ethernet are disabled, and there is no SSH server. Changes to the 40 MiB RAM overlay disappear on reboot.
+> This is a lab image. The first local UART session opens a root shell without a password. Keep physical access restricted. The root account is locked for normal logins. Onboard Wi-Fi and Ethernet start unconfigured. No SSH server or open access point runs by default. Changes to the 40 MiB RAM overlay disappear on reboot.
+
+## Use the board
+
+The hardware profile enables the MT7688 Wi-Fi radio with per-board calibration, DSA Ethernet, GPIO, the status LED and button, PWM0, I²C, SPI CS1, all three UARTs, the Arduino Dock 2 ISP interface and USB host drivers. The [hardware guide](docs/peripherals.md) lists pin assignments, commands and verification status. Start with these read-only checks on Debian.
+
+```sh
+omega status
+omega-selftest
+omega gpio list
+omega wifi status
+```
+
+The [experimental U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) adds an SD-first boot path. You can [try its SD reader from RAM](docs/boot.md#optional-sd-kernel) on the stock monitor. This repository never installs a bootloader.
 
 ## Get a build
 
@@ -44,7 +57,7 @@ GitHub Actions uses the same build and boots the resulting SquashFS in a 128 MiB
 
 ## Boot the board
 
-Read the [serial boot guide](docs/boot.md) before connecting power. Use a 3.3 V USB–UART adapter on UART0 and a separate board power supply. The SD image belongs at `/omegapi-bookworm/debian12-mipsel.sqfs` on the first ext4 partition. **Do not format a card used by OpenWrt extroot, and do not flash the uImage using a firmware updater.**
+Read the [serial boot guide](docs/boot.md) before connecting power. Use a 3.3 V USB–UART adapter on UART0 and a separate board power supply. Place the SquashFS at `/omegapi-bookworm/debian12-<id>.sqfs` on the first ext4 partition. Use the first 16 characters of its SHA-256 as `<id>`. **Do not format a card used by OpenWrt extroot, and do not flash the uImage using a firmware updater.**
 
 The tested board ran U-Boot 1.1.3 (Onion 4.3.0.3). It accepted `bootm` and had no usable `loadb` command. The macOS helper loads a small receiver into RAM, transfers the image, verifies its CRC with U-Boot and starts Linux. The kernel includes [board-specific SD changes](THIRD_PARTY.md) on top of upstream 7.4. The SD partition is mounted with `ro,noload`. The initramfs mounts SquashFS through a read-only loop device, adds a tmpfs upper layer and switches root before executing Debian's init as PID 1.
 

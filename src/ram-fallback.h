@@ -23,7 +23,7 @@ static int ram_image(void) {
     int tty=open("/dev/ttyS0",O_RDWR|O_NOCTTY);
     must(tty,"UART0");
     must(ioctl(tty,TCGETS,&old),"read console settings");
-    must(mount("tmpfs","/rx","tmpfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,"mode=0700,size=37m"),"RAM carrier");
+    must(mount("tmpfs","/rx","tmpfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,"mode=0700,size=65m"),"RAM carrier");
     int fd=open("/rx/root.sqfs",O_RDWR|O_CREAT|O_EXCL,0600);
     must(fd,"create ramdisk");
     // Switch stdin and stdout to the physical tty for the duration of the transfer.

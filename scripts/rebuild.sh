@@ -23,6 +23,7 @@ printf 'Using isolated build directory %s\n' "$run"
 cp -R scripts src patches tests "$run/"
 cd "$run"
 mkdir -p out build
+bash scripts/fetch-firmware.sh
 guest() {
     docker run --rm -v "$run:/work" -v "$src/$cache:/linux-source.tar.xz:ro" omegapi-linux:local "$@"
 }

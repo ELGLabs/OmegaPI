@@ -16,8 +16,8 @@ fi
     echo "Unsupported serial port" >&2; exit 1
 }
 case "${1:-} ${2:-}" in
-    "ram_boot watch"|"ram_boot halt-watch"|"ram_boot prompt"|"upload send"|"upload test") ;;
-    *) echo "Usage: $0 ram_boot {halt-watch|watch|prompt} or upload {test|send} {115200|500000}" >&2; exit 2;;
+    "ram_boot watch"|"ram_boot halt-watch"|"ram_boot prompt"|"upload send"|"upload kernel"|"upload test") ;;
+    *) echo "Usage: $0 ram_boot {halt-watch|watch|prompt} or upload {test|send|kernel} {115200|500000}" >&2; exit 2;;
 esac
 mkdir -p build
 session=${OMEGA_SCREEN:-}

@@ -5,6 +5,7 @@ t=$(mktemp -d)
 mkdir "$t"/{root,modules,ramfs}
 cd "$t"
 tar -C root --numeric-owner -xf "$work/first-stage.tar"
+python3 /work/scripts/trim-index.py
 tar -C modules -xf "$work/malta-modules.tar"
 mkdir -p ramfs/{bin,dev,proc,sys,target,lib} root/{proc,dev,sys,run,tmp}
 cp /bin/busybox ramfs/bin/busybox
@@ -21,7 +22,7 @@ chmod +x root/second-stage
 for disk in "$work/stage.ext4" "$work/export.ext4"; do
     if [[ -e "$disk" || -L "$disk" ]]; then echo "Refusing to overwrite $disk" >&2; exit 1; fi
 done
-truncate -s 384M "$work/export.ext4"
+truncate -s 640M "$work/export.ext4"
 mkfs.ext4 -q -F -L export -m 0 "$work/export.ext4"
-truncate -s 720M "$work/stage.ext4"
+truncate -s 1200M "$work/stage.ext4"
 mkfs.ext4 -q -F -L stage -m 0 -d root "$work/stage.ext4"
