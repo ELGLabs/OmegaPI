@@ -105,7 +105,8 @@ def ram(link, log, trace, data):
             send_root(link, line, log)
             deadline = time.monotonic() + 180
             continue
-        if b"OMEGAPI-CHECK-END" in seen and b"root@omegapi:" in line:
+        persistent = b"Debian ext4 persistent root" in seen
+        if b"OMEGAPI-CHECK-END" in seen and (persistent or b"root@omegapi:" in line):
             for v in [
                 b"7.4.0-omegapi",
                 b"PID 1 executable /usr/sbin/init",
@@ -123,6 +124,9 @@ def ram(link, log, trace, data):
             ):
                 raise RuntimeError("Unknown root device")
             log("DEBIAN-BOOT-OK")
+            if persistent:
+                emit("Debian 12 persistent root is running. Use the local UART login.")
+                return
             emit("Debian 12 is running. The serial console is yours.")
             link.send(b"\r")
             return

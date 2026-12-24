@@ -14,6 +14,14 @@ for file in "${files[@]}"; do
     cp "$workdir/out/$file" dist/images/
 done
 (cd dist/images && shasum -a 256 -c SHA256SUMS && xz -t debian12-mipsel.tar.xz)
+id=$(cut -c1-16 dist/images/rootfs.sha256)
+[[ "$id" =~ ^[a-f0-9]{16}$ ]]
+disk="$workdir/build/disk-$id-USB"
+(cd "$disk" && shasum -a 256 -c SHA256SUMS)
+xz -T2 -4 -c "$disk/debian.ext4" >dist/images/debian-usb.ext4.xz
+cp "$disk/debian12-$id.sqfs.root" dist/images/
+(cd dist/images && xz -t debian-usb.ext4.xz &&
+    shasum -a 256 debian-usb.ext4.xz "debian12-$id.sqfs.root" >>SHA256SUMS)
 docker run --rm -v "$PWD/$workdir:/work" omegapi-linux:local bash scripts/source-bundle.sh
 cp "$workdir/build/debian-sources.tar" build/linux-7.4.tar.xz dist/sources/
 git archive --format=tar.gz --prefix=OmegaPI/ --output=dist/sources/omegapi-source.tar.gz HEAD
@@ -25,11 +33,13 @@ for dir in dist/images dist/sources; do
     cp "$workdir/build/firmware/LICENSE" "$dir/LICENSE.ralink"
 done
 (cd dist/images && shasum -a 256 REVISION LICENSE LICENSE.ralink THIRD_PARTY.md >>SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+# Recheck the packaged image set, including its optional USB selector.
+python3 "$workdir/scripts/check-artifacts.py" dist/images
 (cd dist/sources && shasum -a 256 -- * > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
         echo '### Debian 12 · mipsel'
-        echo 'The 128 MiB MIPS Malta guest booted the new root filesystem and verified SysV init as PID 1. Two simulated wireless radios passed WPA2 association, DHCP, ICMP and teardown.'
+        echo 'The 128 MiB MIPS Malta guest booted the new root filesystem and verified SysV init as PID 1. Two simulated wireless radios passed WPA2 association, DHCP, ICMP and teardown. A separate ext4 root retained a file across reboots. A mismatched UUID selected the RAM overlay and left the disk unchanged.'
         echo
         echo 'Download the images and matching sources from the artifacts section of this run.'
         echo 'Use the SquashFS and uImage from this same build. This is a RAM-boot image for the 128 MiB board.'

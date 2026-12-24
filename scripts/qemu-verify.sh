@@ -18,6 +18,8 @@ for mod in ata_piix crc32c_generic jbd2 mbcache crc16 ext4 loop overlay squashfs
     cp "$(find ../modules/lib/modules -name "$mod.ko" -print -quit)" lib/
 done
 sed 's|#define CARRIER "/dev/mmcblk0p1"|#define CARRIER "/dev/sda"|' /work/src/init.c >"$t/sim.c"
+# The test VM attaches its optional data disk at the second IDE slot.
+sed -i '1i#define USB_ROOT "/dev/sdb"' "$t/sim.c"
 bash /work/scripts/nolibc.sh /work/build/qemu-init-test "$t/sim.c"
 cp /work/build/qemu-init-test early-init
 cat >init <<'INIT'

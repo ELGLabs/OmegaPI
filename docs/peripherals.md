@@ -93,7 +93,7 @@ ethtool lan0
 dhclient -4 -1 lan0
 ```
 
-Clock and configuration changes are volatile. Use a correct date before relying on TLS. The Debian image does not import the OpenWrt network configuration or credentials. Network services start only when requested.
+The default overlay is volatile. Even on a [writable root](persistent-root.md), the Wi-Fi helper keeps its configuration in RAM. Use a correct date before relying on TLS. The Debian image does not import the OpenWrt network configuration or credentials. Network services start only when requested.
 
 ## Validation scope
 

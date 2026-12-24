@@ -9,7 +9,8 @@
 5. Linux 7.4 is verified against the SHA-256 pinned in [rebuild.sh](../scripts/rebuild.sh). The build enables FPU emulation for the MIPS 24KEc, SD, ext4, loop, SquashFS and OverlayFS. It embeds the device tree, initramfs, signed regulatory database and pinned MT7628 firmware. The firmware hashes and license are checked by [fetch-firmware.sh](../scripts/fetch-firmware.sh). The receiver and kernel are paired with the generated root image.
 6. The offline smoke test boots the same SquashFS using an emulated 24KEc with 128 MiB RAM and a Debian Malta kernel. It checks that Debian reaches a console with SysV init as PID 1, then runs `omega-selftest` to validate the Python bindings, board utilities, firmware files and AVRDUDE programmer definition. The board uses the MT7688 uImage, which is separately checked for type, checksums, load address, device tree and initramfs.
 7. [qemu-radio.sh](../scripts/qemu-radio.sh) creates a test-only initrd with two Linux `mac80211_hwsim` radios. [qemu-radio.py](../tests/qemu-radio.py) exercises the AP and station helpers in separate network namespaces. It generates an ephemeral key in the guest, checks DHCP and a ping across the simulated radio link, then stops both sides and checks that configuration files are gone. The guest has no host network adapter. This test is independent of the physical MT7688 driver.
-8. Pushes to `main` that affect the build and manual dispatches publish artifacts. Pull requests build and test without publishing. Source bundles are uploaded before binary artifacts. The workflow requires no repository secrets, has no release permission and never connects to physical hardware.
+8. The workflow builds a separate, pristine USB partition image. [qemu-disk.py](../tests/qemu-disk.py) runs with a disposable copy in a guest with no network. It checks a mismatched UUID, the first-login flow and the survival of a test file and login across a reboot. The copy is discarded. Only the pristine image with a locked account is packaged.
+9. Pushes to `main` that affect the build and manual dispatches publish artifacts. Pull requests build and test without publishing. Source bundles are uploaded before binary artifacts. The workflow requires no repository secrets, has no release permission and never connects to physical hardware.
 
 ## Files worth changing
 
@@ -24,6 +25,7 @@
 | Inspect the read-only factory provider | [src/omega-factory.c](../src/omega-factory.c) |
 | Check the GPIO, SPI and wireless changes | [scripts/prepare-hardware.sh](../scripts/prepare-hardware.sh) |
 | Select built-in kernel features | [scripts/configure-kernel.sh](../scripts/configure-kernel.sh) |
+| Build a separate writable root | [scripts/make-disk-root.sh](../scripts/make-disk-root.sh) and [src/persistent.h](../src/persistent.h) |
 | Inspect the SD, loop and overlay handoff | [src/init.c](../src/init.c) |
 
 Use `./scripts/rebuild.sh all` for a clean build. Logs stay in the generated directory, under `build/`. To rebuild only the kernel for an existing root, first verify the files in `out/`, then run `./scripts/rebuild.sh kernel`. A kernel-only rebuild uses the supplied root and skips the QEMU package bootstrap.
