@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+cd /work
+t=$(mktemp -d)
+mkdir -p "$t"/{fs/omegapi-bookworm,modules,ramfs}
+cp out/debian12-mipsel.sqfs "$t/fs/omegapi-bookworm/"
+test ! -f build/qemu-ready.ext4 || mv build/qemu-ready.ext4 build/qemu-last.ext4
+truncate -s 64M build/qemu-ready.ext4
+mkfs.ext4 -q -m0 -F -d "$t/fs" build/qemu-ready.ext4
+tar -C "$t/modules" -xf build/malta-modules.tar
+cd "$t/ramfs"
+mkdir -p bin dev sys proc ram base sd rx newroot lib
+cp /bin/busybox bin/
+ln -s busybox bin/sh
+for mod in ata_piix crc32c_generic jbd2 mbcache crc16 ext4 loop overlay squashfs; do
+    cp "$(find ../modules/lib/modules -name "$mod.ko" -print -quit)" lib/
+done
+sed 's|#define CARRIER "/dev/mmcblk0p1"|#define CARRIER "/dev/sda"|' /work/src/init.c >"$t/sim.c"
+bash /work/scripts/nolibc.sh /work/build/qemu-init-test "$t/sim.c"
+cp /work/build/qemu-init-test early-init
+cat >init <<'INIT'
+#!/bin/sh
+export PATH=/bin
+/bin/busybox --install -s /bin
+for m in ata_piix crc32c_generic jbd2 mbcache crc16 ext4 loop overlay squashfs; do
+    insmod /lib/$m.ko || echo "Failed $m"
+done
+exec /early-init
+INIT
+chmod +x init early-init
+find . -print0 | cpio --null -o --format=newc --quiet | gzip -1 >/work/build/test-initrd.gz

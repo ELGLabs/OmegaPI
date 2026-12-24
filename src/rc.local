@@ -1,0 +1,17 @@
+#!/bin/sh
+# Print the facts the serial monitor needs, then release the console to init.
+echo OMEGAPI-CHECK-BEGIN >/dev/console
+{
+    grep '^PRETTY_NAME=' /etc/os-release
+    printf 'Debian release '; cat /etc/debian_version
+    printf 'Architecture '; dpkg --print-architecture
+    uname -a
+    printf 'PID 1 executable '; readlink /proc/1/exe
+    printf 'PID 1 command '; cat /proc/1/comm
+    awk '$2 == "/" {print "Root filesystem", $1, $3, $4}' /proc/mounts
+    test ! -f /run/omega-origin || cat /run/omega-origin
+    awk '/^Mem(Total|Available):/ {print}' /proc/meminfo
+    printf 'Boot time '; cut -d' ' -f1 /proc/uptime
+    echo OMEGAPI-CHECK-END
+} >/dev/console 2>&1
+exit 0

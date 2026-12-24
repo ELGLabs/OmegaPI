@@ -1,0 +1,29 @@
+# Build and test
+
+## Build graph
+
+1. The [workflow](../.github/workflows/rootfs.yml) runs on Ubuntu 24.04 with read-only repository permissions. It installs QEMU and builds two Debian Bookworm Docker layers. The actions are pinned by commit.
+2. [prepare.sh](../scripts/prepare.sh) verifies the Debian archive signature and runs the foreign first stage of debootstrap for little-endian MIPS. It downloads the Debian Malta kernel and matching modules for the emulator.
+3. An offline MIPS guest configures packages in a disposable virtual disk. The guest writes the root archive to a second disk and unmounts it before shutdown. The host extracts the archive using debugfs. This requires neither a physical disk nor host binfmt registration.
+4. [pack-root.sh](../scripts/pack-root.sh) configures SysV init, the local console, package manifests and a volatile development environment. The tar archive preserves numeric ownership and extended attributes. The board uses the XZ-compressed SquashFS. Inspect or customize the tarball in an empty Linux directory with GNU tar.
+5. Linux 7.4 is verified against the SHA-256 pinned in [rebuild.sh](../scripts/rebuild.sh). The build enables FPU emulation for the MIPS 24KEc, SD, ext4, loop, SquashFS and OverlayFS. It embeds the device tree and initramfs. The receiver and kernel are paired with the generated root image.
+6. The offline smoke test boots the same SquashFS using an emulated 24KEc with 128 MiB RAM and a Debian Malta kernel. It checks that Debian reaches a console with SysV init as PID 1. The board uses the MT7688 uImage, which is separately checked for type, checksums, load address, device tree and initramfs.
+7. Pushes to `main` that affect the build and manual dispatches publish artifacts. Pull requests build and test without publishing. Source bundles are uploaded before binary artifacts. The workflow requires no repository secrets, has no release permission and never connects to physical hardware.
+
+## Files worth changing
+
+| Goal | File |
+| --- | --- |
+| Select target packages | [scripts/prepare.sh](../scripts/prepare.sh) |
+| Adjust the Debian root or timezone | [scripts/pack-root.sh](../scripts/pack-root.sh) |
+| Change the serial development console | [src/console](../src/console) |
+| Configure SD and serial pins | [src/omega-sd.dtsi](../src/omega-sd.dtsi) |
+| Inspect the MT7688 driver changes | [scripts/prepare-mmc.sh](../scripts/prepare-mmc.sh) |
+| Select built-in kernel features | [scripts/configure-kernel.sh](../scripts/configure-kernel.sh) |
+| Inspect the SD, loop and overlay handoff | [src/init.c](../src/init.c) |
+
+Use `./scripts/rebuild.sh all` for a clean build. Logs stay in the generated directory, under `build/`. To rebuild only the kernel for an existing root, first verify the files in `out/`, then run `./scripts/rebuild.sh kernel`. A kernel-only rebuild uses the supplied root and skips the QEMU package bootstrap.
+
+The rootfs build tracks the signed Bookworm main archive. Exact package versions are recorded in each run. Timestamps, build IDs and package updates can change hashes between runs. Keep the kernel and root image paired. Do not overwrite a tested root image with an unrelated CI artifact.
+
+For local validation use `./scripts/verify-local.sh` after extracting a binary artifact into `out/`. The serial tests run against simulated transcripts and do not send data to a device. The optional upstream compatibility check and UART fallback simulation require the additional source and emulator build trees described by their respective scripts.

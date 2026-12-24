@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C DEBIAN_FRONTEND=noninteractive
+exec </dev/console >/dev/console 2>&1
+trap 'echo STAGE-ERROR; tail -40 /debootstrap/debootstrap.log 2>/dev/null || true; sync; exec /bin/sh' EXIT
+echo OMEGA-STAGE-START
+mkdir -p /dev/pts
+mount -t devpts devpts /dev/pts
+printf '#!/bin/sh\nexit 101\n' >/usr/sbin/policy-rc.d
+chmod +x /usr/sbin/policy-rc.d
+/debootstrap/debootstrap --second-stage
+audit=$(dpkg --audit)
+if [ -n "$audit" ]; then echo "$audit"; exit 1; fi
+dpkg-query -W base-files sysvinit-core
+dpkg --print-architecture
+cat /etc/debian_version
+echo OMEGA-STAGE-OK
+if [ ! -r /proc/mounts ]; then mount -t proc proc /proc; fi
+mkdir -p /mnt
+test -b /dev/sdb
+mount -t ext4 /dev/sdb /mnt
+tar --numeric-owner --xattrs --acls --one-file-system --exclude=./base.tar --exclude=./second-stage --exclude=./lost+found --exclude='./run/*' --exclude='./tmp/*' --exclude='./var/cache/apt/archives/*.deb' --exclude='./var/lib/apt/lists/*' --exclude='./usr/share/locale/*' --exclude='./usr/share/man/*' --exclude='./usr/share/info/*' --exclude='./var/log/*log' -C / -cpf /mnt/base.tar .
+sync
+test -s /mnt/base.tar
+umount /mnt
+echo STAGE-SAFE-TO-STOP
+trap - EXIT
+exec /sbin/reboot -f
