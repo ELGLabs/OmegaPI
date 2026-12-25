@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 DOWNLOADS = {
+    "OmegaPI-uboot.zip",
     "OmegaPI-persistent.img.zip",
     "OmegaPI-ram.img.zip",
     "OmegaPI-boot-kit.zip",

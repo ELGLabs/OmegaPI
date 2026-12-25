@@ -22,11 +22,32 @@ To change the kernel, commit and push the change on the kernel fork, update `scr
 
 New source artifacts include `linux-omegapi.tar.gz`, the tree used for both kernels. The boot kit, source bundle and card artifact record the same `KERNEL_REVISION`. The hardware-paired [v0.1.0 release](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) retains its original kernel and sources.
 
+## U-Boot
+
+The [combined build](../.github/workflows/rootfs.yml) runs in OmegaPI. Each run pins [the bootloader fork](https://github.com/ELGLabs/omega2-bootloader) to [scripts/uboot.commit](../scripts/uboot.commit) and builds against that run's SquashFS and uImage. No artifact from a different run is used. The matching `monitor-pair.h` must agree byte for byte with the header from the card builder.
+
+After `./scripts/rebuild.sh all`, use the isolated directory printed by that command. In a fresh checkout with Docker, QEMU, zip, unzip and sha256sum, run the same remaining steps as CI.
+
+```sh
+work=build/rebuild.XXXXXXXX  # replace with the path printed above
+./scripts/ci-cards.sh "$work"
+./scripts/build-uboot.sh "$work"
+(cd dist/uboot && sha256sum -c UBOOT.sha256)
+python3 scripts/uboot_bundle.py dist/uboot/OmegaPI-uboot.zip "$work/out" dist/cards
+```
+
+The compiler runs offline in Debian Bookworm. The source archive includes the fork's configuration and board code. The container replaces the unused minifier with an empty filename for the wrapper to move aside before compilation. The legacy timestamp is fixed to the time of the hardware-tested monitor. The archived v0.1.0 kit must reproduce its exact unpadded code digest. A new build has its own pairing.
+
+The MIPS model tests relocation, reset-menu selection, SD timeouts, rejected media, a kernel with a changed header and fallback. It then executes the paired monitor against both whole-card images and compares the decompressed kernel with a host decode at Linux entry. The stubbed DRAM and SPI peripherals cannot establish physical flash compatibility. QEMU separately boots Debian from disposable copies of the cards.
+
+The U-Boot bundle contains the 192 KiB SPI file padded with erased bytes, its original code length, the RAM-only diagnostic, build recipes, source, notices, release revision, card checksums and [installation guide](install.md). It contains no SPI dump, environment or factory data.
+
 ## Development builds
 
 Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/OmegaPI/actions/workflows/rootfs.yml). Artifacts are retained for 14 days. [Tagged releases](https://github.com/ELGLabs/OmegaPI/releases) also include matching sources and checksums.
 
 - `OmegaPI-cards` contains the persistent and RAM image ZIPs.
+- `OmegaPI-uboot` contains `OmegaPI-uboot.zip` and its SHA-256 checksum.
 - `OmegaPI-sources` contains the project source, Linux and the corresponding Debian source packages.
 - `OmegaPI-boot-kit` contains the boot kit below. Check out the commit recorded in `REVISION`, extract the kit into `out/` and run `./scripts/verify-local.sh`. Keep the kernel, root and serial receiver together.
 
@@ -102,12 +123,13 @@ Only the release tag changes in the download URL. Each release uses the same fil
 | `OmegaPI-persistent.img.zip` | `OmegaPI-persistent.img` with a writable Debian partition |
 | `OmegaPI-ram.img.zip` | `OmegaPI-ram.img` with a temporary overlay |
 | `OmegaPI-boot-kit.zip` | Kernel, root filesystem and transfer tools |
+| `OmegaPI-uboot.zip` | Paired U-Boot, diagnostic and corresponding source, starting in v0.2.0 |
 | `OmegaPI-sources.zip` | Corresponding sources and build instructions |
 
 Keep each release in its own directory. Check `SHA256SUMS` for the downloads and `IMAGES.sha256` for the extracted images. The version identifiers inside the ext4 filesystem and `monitor-pair.h` still select the matching boot files.
 
 ### For maintainers
 
-Push a signed annotated version tag such as `v0.2.0` on a reviewed commit to start [Release microSD images](../.github/workflows/release.yml). For new versions the workflow calls the complete Debian build, downloads that run's artifacts and checks their revisions and hashes. It stages a draft, compares the GitHub asset digests with the SHA-256 manifest and publishes only when they match. A manual run on `main` checks the original hardware pair without publishing. Ordinary branch pushes do not create releases.
+Push a signed annotated version tag such as `v0.3.0` on a reviewed commit to start [Release U-Boot and Debian 12](../.github/workflows/release.yml). For new versions the workflow calls the complete Debian build, downloads that run's artifacts and checks their revisions and hashes. It stages a draft, compares the GitHub asset digests with the SHA-256 manifest and publishes only when they match. A manual run of the release workflow on `main` rebuilds the cards and bootloader for the original hardware pair without publishing. Use the build workflow for a fresh set. Ordinary branch pushes do not create releases.
 
 The first release, `v0.1.0`, preserves boot set `bbdfc2e558a56b07` for boards already pinned to that kernel. Rebuilding from a moving mirror would change the pair. Actions takes the archived boot kit and matching sources from revision [1005158](https://github.com/ELGLabs/OmegaPI/tree/1005158), verifies the [two input hashes](../.github/release/v0.1.0.sha256), builds both whole-card images, boots them in QEMU and runs the [U-Boot filesystem reader](https://github.com/ELGLabs/omega2-bootloader/tree/0ee7d63) against each. The compatible monitor checks the root ID, kernel length and CRC32 recorded in `monitor-pair.h`. New releases can require a new pairing even if the Debian version stays the same.

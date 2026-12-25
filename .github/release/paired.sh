@@ -42,13 +42,4 @@ diff -u - dist/cards/monitor-pair.h <<'PAIR'
 #define OMEGA_DEFAULT_SIZE 4073785U
 #define OMEGA_DEFAULT_CRC 0xa5be437cU
 PAIR
-# Use the fork's production filesystem reader with both filename conventions.
-cp reader/omegapi/host.c "$work/build/paired-host.c"
-sed -i '/fs.capacity = size/i\    fs.requested_id = OMEGA_DEFAULT_ID;' "$work/build/paired-host.c"
-cc -O2 -Wall -Ireader/omegapi -include dist/cards/monitor-pair.h \
-    "$work/build/paired-host.c" reader/omegapi/reader.c -o "$work/build/paired-reader"
-cc -O2 -Wall reader/omegapi/{host,reader}.c -o "$work/build/generic-reader"
-for image in "$work"/build/cards/*.img; do
-    "$work/build/paired-reader" "$image" "$work/out/omega2s-7.4-ram.uImage"
-    "$work/build/generic-reader" "$image" "$work/out/omega2s-7.4-ram.uImage"
-done
+bash scripts/build-uboot.sh "$work"

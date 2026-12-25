@@ -1,5 +1,7 @@
 # Booting OmegaPI
 
+For a new installation, start with the [U-Boot and Debian guide](install.md). The instructions below also cover existing OpenWrt extroot cards and the original serial tools.
+
 This guide covers the **128 MiB MT7688** board. For stock Onion 4.3.0.3 U-Boot and a macOS host, go to [one-time serial boot](#prepare-a-matching-set). The serial procedure leaves the installed bootloader and saved environment unchanged.
 
 ## Check the bootloader pairing
@@ -10,7 +12,7 @@ The [v0.1.0 images](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) matc
 | --- | ---: | --- |
 | `bbdfc2e558a56b07` | 4,073,785 | `a5be437c` |
 
-Use [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/SHA256SUMS) for the downloaded ZIPs and [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/IMAGES.sha256) for extracted images. Writing an image erases the card. Keep any OpenWrt extroot card separate. If macOS offers to initialize the ext4 card, decline.
+For v0.1.0, use [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/SHA256SUMS) for the downloaded ZIPs and [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/IMAGES.sha256) for extracted images. Writing an image erases the card. Keep any OpenWrt extroot card separate. If macOS offers to initialize the ext4 card, decline.
 
 ## Watch an automatic SD boot
 
@@ -20,7 +22,7 @@ During a one-time transfer, the helper temporarily reads the UART stream itself.
 
 ## Prepare a matching set
 
-For stock U-Boot, download the [v0.1.0 boot kit](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/OmegaPI-boot-kit.zip) or use a [development build](build.md#development-builds). The serial helper loads Linux into RAM. Never use a firmware updater to install the Debian uImage.
+For stock U-Boot, download `OmegaPI-boot-kit.zip` from the [same release as your card](https://github.com/ELGLabs/OmegaPI/releases) or use a [development build](build.md#development-builds). The serial helper loads Linux into RAM. Never use a firmware updater to install the Debian uImage.
 
 1. Check out the revision recorded in the artifact's `REVISION` in a fresh directory. Extract the artifact directly into `out/`. You should see `out/SHA256SUMS`, not another directory under `out/`. Verify with `./scripts/verify-local.sh`.
 2. On the first ext4 partition of the microSD card, create the directory `omegapi-bookworm` at its root. Copy the file from `out/debian12-mipsel.sqfs` as `debian12-<id>.sqfs` inside. Obtain the ID with `cut -c1-16 out/rootfs.sha256`. Do not write the archive or the kernel over a block device. The existing OpenWrt extroot and its data can stay in place.
@@ -95,7 +97,7 @@ For this trial, use the matching new kernel with the normal serial RAM boot or u
 The stock Onion monitor can run a small SD reader from RAM. This avoids a full kernel upload on each trial. It still requires a manual boot-menu entry. The separate [SD-first fork](https://github.com/ELGLabs/omega2-bootloader) implements unattended SD boot in the normal power-on branch. The original monitor stays installed during this procedure.
 
 1. Place your matched root on SD as above. Copy the matching `out/omega2s-7.4-ram.uImage` to `omegapi-bookworm/omega-<id>.uimg` on the same partition. Use the same 16-digit ID as the SquashFS. Alternatively, run `./scripts/screen-port.sh upload paired 500000` at the stock OpenWrt shell and wait for `COMPLETE` in `build/transfer-paired.log`. This checks the root hash first and never replaces an existing final file. The original unversioned `omega.uimg` is still supported as a fallback for its matching root and is the path used by the generic unattended monitor. Use `upload kernel 500000` only to place that default file if absent.
-2. Get the diagnostic from [the paired U-Boot revision](https://github.com/ELGLabs/omega2-bootloader/tree/b036a68) using `./omegapi/build.sh` in that repository or download its [Actions artifact](https://github.com/ELGLabs/omega2-bootloader/actions/runs/51692767154). Copy only `build/sd-read.bin` to `build/sd-read.bin` in the OmegaPI checkout. The host script checks its pinned SHA-256 before use.
+2. On v0.2.0 and later, copy only `sd-read.bin` from the same release’s `OmegaPI-uboot.zip` to `build/sd-read.bin`. Never pass `OmegaPI-uboot.bin` to the RAM loader. For v0.1.0, get the diagnostic from [the paired U-Boot revision](https://github.com/ELGLabs/omega2-bootloader/tree/b036a68) using `./omegapi/build.sh` in that repository or download its [Actions artifact](https://github.com/ELGLabs/omega2-bootloader/actions/runs/51692767154). Copy only `build/sd-read.bin` to `build/sd-read.bin` in the OmegaPI checkout. The host script checks its pinned SHA-256 before use.
 3. Use `./scripts/screen-port.sh ram_boot halt-watch --sd` from a stock OpenWrt shell, or `./scripts/screen-port.sh ram_boot prompt --sd` at the original U-Boot prompt. Follow the power instructions above only after an orderly halt.
 4. Check `build/board-boot.log` for `Read the kernel from SD`. The helper confirms the RAM CRC against your local image before booting. If the diagnostic reports an unsupported card or filesystem, the helper falls back to the serial kernel transfer. A CRC mismatch stops the trial.
 

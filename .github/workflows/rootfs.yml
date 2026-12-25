@@ -1,4 +1,4 @@
-name: Build Debian 12 rootfs
+name: Build U-Boot and Debian 12
 
 on:
   workflow_call:
@@ -7,6 +7,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/rootfs.yml'
+      - 'docs/install.md'
       - 'Dockerfile*'
       - 'scripts/**'
       - 'src/**'
@@ -14,6 +15,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/rootfs.yml'
+      - 'docs/install.md'
       - 'Dockerfile*'
       - 'scripts/**'
       - 'src/**'
@@ -28,7 +30,7 @@ concurrency:
 
 jobs:
   build:
-    name: Bookworm mipsel · build and boot
+    name: U-Boot, Linux and Debian · build and boot
     runs-on: ubuntu-24.04
     timeout-minutes: 95
     steps:
@@ -71,6 +73,11 @@ jobs:
         env:
           WORKDIR: ${{ steps.images.outputs.workdir }}
         run: ./scripts/ci-cards.sh "$WORKDIR"
+
+      - name: Build U-Boot for this kernel and exercise both cards in MIPS
+        env:
+          WORKDIR: ${{ steps.images.outputs.workdir }}
+        run: ./scripts/build-uboot.sh "$WORKDIR"
 
       - name: Show guest diagnostics on failure
         if: failure()
@@ -115,4 +122,14 @@ jobs:
           path: dist/cards/
           compression-level: 0
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish matching U-Boot, RAM diagnostic and source
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: OmegaPI-uboot
+          path: dist/uboot/
+          if-no-files-found: error
+          compression-level: 0
           retention-days: 14
