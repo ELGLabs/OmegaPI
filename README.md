@@ -66,6 +66,8 @@ The tested board ran U-Boot 1.1.3 (Onion 4.3.0.3). It accepted `bootm` and had n
 
 ### Hardware result
 
+With the [SD kernel option](docs/boot.md#optional-sd-kernel), the test board reached the Debian shell **82 seconds after the U-Boot menu**. The Mac sent a 6,292-byte reader over UART. Both the kernel and root came from SD. The [physical board results](docs/board-results.md) include GPIO and mux changes, the Arduino Dock 2 signature, WPA2 AP startup and shutdown, PWM configuration and the return to OpenWrt.
+
 The initial hardware test used Debian 12.15 and took about 20 seconds from kernel start to the runlevel check, after the serial upload. New builds use the current Bookworm package set.
 
 ```text
