@@ -7,6 +7,13 @@ import re
 import sys
 from pathlib import Path
 
+DOWNLOADS = {
+    "OmegaPI-persistent.img.zip",
+    "OmegaPI-ram.img.zip",
+    "OmegaPI-boot-kit.zip",
+    "OmegaPI-sources.zip",
+}
+
 
 def verify(release, manifest):
     if not release["isDraft"]:
@@ -17,6 +24,8 @@ def verify(release, manifest):
         if not match or match[2] in expected:
             raise ValueError("Malformed or duplicate release asset")
         expected[match[2]] = match[1]
+    if {name for name in expected if name.endswith(".zip")} != DOWNLOADS:
+        raise ValueError("Release archive names must stay consistent across tags")
     found = {asset["name"]: asset["digest"] for asset in release["assets"]}
     if (len(found) != len(release["assets"]) or
             found != {k: "sha256:" + v for k, v in expected.items()}):

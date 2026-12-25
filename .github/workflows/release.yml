@@ -41,14 +41,14 @@ jobs:
         run: |
           mkdir inputs
           gh release download v0.1.0 -R "$GITHUB_REPOSITORY" -D inputs \
-            -p 'OmegaPI-bbdfc2e558a56b07-boot-kit.zip' \
-            -p 'OmegaPI-bbdfc2e558a56b07-sources.zip'
+            -p 'OmegaPI-boot-kit.zip' \
+            -p 'OmegaPI-sources.zip'
           (cd inputs && sha256sum -c ../.github/release/v0.1.0.sha256)
       - name: Check out the tested SD reader
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ELGLabs/omega2-bootloader
-          ref: 3b6c8eba3c202629ae074d63175fbaed79a88507
+          ref: 0ee7d63797a7425095e9e56672ea9ce8f3a7fb8e
           path: reader
           persist-credentials: false
       - name: Assemble both images, boot in QEMU and check both U-Boot paths
@@ -64,7 +64,7 @@ jobs:
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: omegapi-cards-${{ github.sha }}
+          name: OmegaPI-cards
           path: dist/cards/
           compression-level: 0
           if-no-files-found: error
@@ -87,17 +87,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: omegapi-cards-${{ github.sha }}
+          name: OmegaPI-cards
           path: cards
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.fresh.result == 'success'
         with:
-          name: omegapi-bookworm-mipsel-${{ github.sha }}
+          name: OmegaPI-boot-kit
           path: images
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.fresh.result == 'success'
         with:
-          name: omegapi-sources-${{ github.sha }}
+          name: OmegaPI-sources
           path: sources
       - name: Publish only after checking GitHub's SHA-256 digests
         env:

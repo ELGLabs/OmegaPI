@@ -5,7 +5,7 @@ OmegaPI's original code and build recipes use the [GNU General Public License, v
 ## Linux and MMC support
 
 - [ELGLabs/linux on OmegaPI](https://github.com/ELGLabs/linux/tree/OmegaPI) contains the downstream board drivers, device tree, configuration and test fixtures. Its base is [Linux v7.4](https://github.com/torvalds/linux/tree/v7.4). See [the pinned revision](scripts/linux.commit) and the kernel's `COPYING`, `LICENSES/` and individual SPDX identifiers.
-- SD tuning, command handling and PWM clocks incorporate Shiji Yang's [OpenWrt ramips changes](https://github.com/openwrt/openwrt/tree/main/target/linux/ramips/patches-6.18). The [original patches with credits, dates and sign-offs](https://github.com/ELGLabs/OmegaPI/tree/66c982f/patches) remain in the project history. The MT7688 pad selection draws on the [OpenWrt SDXC report](https://github.com/openwrt/openwrt/issues/24221).
+- SD tuning, command handling and PWM clocks incorporate Shiji Yang's [OpenWrt ramips changes](https://github.com/openwrt/openwrt/tree/main/target/linux/ramips/patches-6.18). The [original patches with credits, dates and sign-offs](https://github.com/ELGLabs/OmegaPI/tree/v0.1.0/patches) remain in the project history. The MT7688 pad selection draws on the [OpenWrt SDXC report](https://github.com/openwrt/openwrt/issues/24221).
 - The board's existing Onion U-Boot stays on the device. Its source and firmware are not part of the generated images. The optional compatibility test in `tests/onion-wire.py` uses a local copy of [Onion's bootloader source](https://github.com/OnionIoT/omega2-bootloader/tree/aa4d13314f6e2553d8aaf871acb6bd2643b32199). The RAM receiver in this repository is a standalone implementation.
 
 ## Wireless firmware

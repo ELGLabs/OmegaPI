@@ -151,7 +151,7 @@ def main():
     output = BUILD / "cards"
     output.mkdir()
     for variant in ("persistent", "ram"):
-        target = output / f"OmegaPI-{ident}-{variant}.img"
+        target = output / f"OmegaPI-{variant}.img"
         persistent = variant == "persistent"
         with tempfile.TemporaryDirectory() as directory:
             partition = boot_partition(

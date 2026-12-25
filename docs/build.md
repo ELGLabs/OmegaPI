@@ -26,9 +26,9 @@ New source artifacts include `linux-omegapi.tar.gz`, the tree used for both kern
 
 Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/OmegaPI/actions/workflows/rootfs.yml). Artifacts are retained for 14 days. [Tagged releases](https://github.com/ELGLabs/OmegaPI/releases) also include matching sources and checksums.
 
-- `omegapi-cards-<commit>` contains the persistent and RAM image ZIPs.
-- `omegapi-sources-<commit>` contains the project source, Linux and the corresponding Debian source packages.
-- `omegapi-bookworm-mipsel-<commit>` contains the boot kit below. Check out the commit recorded in `REVISION`, extract the kit into `out/` and run `./scripts/verify-local.sh`. Keep the kernel, root and serial receiver together.
+- `OmegaPI-cards` contains the persistent and RAM image ZIPs.
+- `OmegaPI-sources` contains the project source, Linux and the corresponding Debian source packages.
+- `OmegaPI-boot-kit` contains the boot kit below. Check out the commit recorded in `REVISION`, extract the kit into `out/` and run `./scripts/verify-local.sh`. Keep the kernel, root and serial receiver together.
 
 | File | Use |
 | --- | --- |
@@ -79,7 +79,7 @@ The serial tests in `./scripts/verify-local.sh` run against simulated transcript
 
 ## MicroSD images and releases
 
-A normal build creates a pair of whole-card ZIPs under the `omegapi-cards-<commit>` Actions artifact. Each archive contains one raw MBR disk image. Partition 1 starts at 4 MiB and holds 128 MiB of ext4 data. It contains the same kernel under `omega.uimg` and `omega-<id>.uimg`, plus the matching SquashFS. The persistent image also includes a UUID selector and a second ext4 partition of 1536 MiB. It leaves the rest of the card unallocated. Never overwrite an existing OpenWrt extroot card with these images.
+A normal build creates a pair of whole-card ZIPs under the `OmegaPI-cards` Actions artifact. Each archive contains one raw MBR disk image. Partition 1 starts at 4 MiB and holds 128 MiB of ext4 data. It contains the same kernel under `omega.uimg` and `omega-<id>.uimg`, plus the matching SquashFS. The persistent image also includes a UUID selector and a second ext4 partition of 1536 MiB. It leaves the rest of the card unallocated. Never overwrite an existing OpenWrt extroot card with these images.
 
 To assemble the same layouts locally, put one verified boot kit in `out/` in a clean checkout. Run the following commands with Docker running. These scripts create regular files under `build/` and do not access a physical card.
 
@@ -93,8 +93,21 @@ ls -lh build/cards/
 
 The builder checks the uImage and root pairing, the selector UUID and the Debian marker. It runs `e2fsck`, reads the boot files back with `debugfs` and compares both partitions with their source files. The Actions tests then boot temporary copies on MIPS Malta with the same initramfs logic and the guest disk names substituted for the SD device names. Persistent mode must prompt for a password and retain a file across two boots. Test credentials only exist on temporary copies.
 
+### Release filenames
+
+Only the release tag changes in the download URL. Each release uses the same filenames.
+
+| Download | Contents |
+| --- | --- |
+| `OmegaPI-persistent.img.zip` | `OmegaPI-persistent.img` with a writable Debian partition |
+| `OmegaPI-ram.img.zip` | `OmegaPI-ram.img` with a temporary overlay |
+| `OmegaPI-boot-kit.zip` | Kernel, root filesystem and transfer tools |
+| `OmegaPI-sources.zip` | Corresponding sources and build instructions |
+
+Keep each release in its own directory. Check `SHA256SUMS` for the downloads and `IMAGES.sha256` for the extracted images. The version identifiers inside the ext4 filesystem and `monitor-pair.h` still select the matching boot files.
+
 ### For maintainers
 
 Push a signed annotated version tag such as `v0.2.0` on a reviewed commit to start [Release microSD images](../.github/workflows/release.yml). For new versions the workflow calls the complete Debian build, downloads that run's artifacts and checks their revisions and hashes. It stages a draft, compares the GitHub asset digests with the SHA-256 manifest and publishes only when they match. A manual run on `main` checks the original hardware pair without publishing. Ordinary branch pushes do not create releases.
 
-The first release, `v0.1.0`, preserves boot set `bbdfc2e558a56b07` for boards already pinned to that kernel. Rebuilding from a moving mirror would change the pair. Actions takes the archived boot kit and matching sources from revision [1005158](https://github.com/ELGLabs/OmegaPI/tree/1005158), verifies the [two input hashes](../.github/release/v0.1.0.sha256), builds both whole-card images, boots them in QEMU and runs the [U-Boot filesystem reader](https://github.com/ELGLabs/omega2-bootloader/tree/3b6c8eb) against each. The compatible monitor checks the root ID, kernel length and CRC32 recorded in `monitor-pair.h`. New releases can require a new pairing even if the Debian version stays the same.
+The first release, `v0.1.0`, preserves boot set `bbdfc2e558a56b07` for boards already pinned to that kernel. Rebuilding from a moving mirror would change the pair. Actions takes the archived boot kit and matching sources from revision [1005158](https://github.com/ELGLabs/OmegaPI/tree/1005158), verifies the [two input hashes](../.github/release/v0.1.0.sha256), builds both whole-card images, boots them in QEMU and runs the [U-Boot filesystem reader](https://github.com/ELGLabs/omega2-bootloader/tree/0ee7d63) against each. The compatible monitor checks the root ID, kernel length and CRC32 recorded in `monitor-pair.h`. New releases can require a new pairing even if the Debian version stays the same.

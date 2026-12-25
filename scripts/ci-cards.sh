@@ -18,7 +18,7 @@ id=$(cut -c1-16 "$workdir/out/rootfs.sha256")
 cards="$workdir/build/cards"
 mkdir -p dist/cards
 for mode in persistent ram; do
-    file="OmegaPI-$id-$mode.img"
+    file="OmegaPI-$mode.img"
     test -s "$cards/$file"
     zip -q -1 -j "dist/cards/$file.zip" "$cards/$file"
     unzip -tq "dist/cards/$file.zip"

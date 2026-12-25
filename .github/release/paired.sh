@@ -10,8 +10,8 @@ mkdir -p build
 work=$(mktemp -d build/rebuild.XXXXXXXX)
 cp -R scripts tests src "$work/"
 mkdir -p "$work"/{build/firmware,out,sources}
-unzip -q "inputs/OmegaPI-$id-boot-kit.zip" -d "$work/out"
-unzip -q "inputs/OmegaPI-$id-sources.zip" -d "$work/sources"
+unzip -q "inputs/OmegaPI-boot-kit.zip" -d "$work/out"
+unzip -q "inputs/OmegaPI-sources.zip" -d "$work/sources"
 (
     cd "$work"
     (cd sources && sha256sum -c SHA256SUMS)

@@ -209,7 +209,7 @@ def check_cards():
         key = secrets.token_hex(18).encode()
         for kind, attempts in (("ram", ["sd-ram"]),
                                ("persistent", ["sd-initial", "sd-repeat"])):
-            base = BUILD / "cards" / f"OmegaPI-{IMAGE_ID}-{kind}.img"
+            base = BUILD / "cards" / f"OmegaPI-{kind}.img"
             copy = Path(tmp) / base.name
             shutil.copyfile(base, copy)
             for attempt in attempts:
