@@ -2,6 +2,12 @@
 
 This guide targets the **128 MiB MT7688** board, the original Onion 4.3.0.3 U-Boot and a macOS host. Back up the SD card before changing its contents. No firmware update or change to the saved U-Boot environment is required.
 
+## Watch an automatic SD boot
+
+On a board that already has the [tested SD-first bootloader](board-results.md#automatic-boot-from-power-on), leave the matching card in place and SW_RST released. Open the UART0 console in Screen at 115200 8N1 before applying power. If Screen already owns the port, use that window. Leave the transfer helpers stopped. U-Boot should print `OmegaPI: booting Debian from SD`, followed by the kernel checksum, Linux and the Debian login or shell.
+
+During a one-time transfer, the helper temporarily reads the UART stream itself. Screen displays progress messages. The helper records the filtered console in `build/serial-<timestamp>.log`. In another terminal, use `tail -f` with the path printed on the latest `UART log` line in `build/board-boot.log`. Once a normal boot has finished, `dmesg` can show the kernel messages. Only a console recording captures the preceding U-Boot messages.
+
 ## Prepare a matching set
 
 1. Check out the revision recorded in the artifact's `REVISION` in a fresh directory. Extract the artifact directly into `out/`. You should see `out/SHA256SUMS`, not another directory under `out/`. Verify with `./scripts/verify-local.sh`.
@@ -81,7 +87,7 @@ The stock Onion monitor can run a small SD reader from RAM. This avoids a full k
 3. Use `./scripts/screen-port.sh ram_boot halt-watch --sd` from a stock OpenWrt shell, or `./scripts/screen-port.sh ram_boot prompt --sd` at the original U-Boot prompt. Follow the power instructions above only after an orderly halt.
 4. Check `build/board-boot.log` for `Read the kernel from SD`. The helper confirms the RAM CRC against your local image before booting. If the diagnostic reports an unsupported card or filesystem, the helper falls back to the serial kernel transfer. A CRC mismatch stops the trial.
 
-The host supplies the expected ID to the RAM probe. This paired probe can read an otherwise clean, journalled OpenWrt extroot with `needs_recovery`. It reads the on-disk view without journal replay, just like the Linux `ro,noload` mount. No flag is cleared. The generic unattended monitor rejects a pending journal. The [optional pinned monitor build](https://github.com/ELGLabs/omega2-bootloader#select-a-versioned-debian-pair-at-build-time) can select a specific versioned kernel and validate its complete CRC against a value supplied at build time. That monitor has been tested in MIPS emulation only. Keep the original bootloader on a UART-only board. If a card fails these checks, leave it intact and use the serial RAM path. Never run a filesystem repair on a mounted card.
+The host supplies the expected ID to the RAM probe. This paired probe can read an otherwise clean, journalled OpenWrt extroot with `needs_recovery`. It reads the on-disk view without journal replay, just like the Linux `ro,noload` mount. No flag is cleared. The generic unattended monitor rejects a pending journal. The [optional pinned monitor build](https://github.com/ELGLabs/omega2-bootloader#select-a-versioned-debian-pair-at-build-time) can select a specific versioned kernel and validate its complete CRC against a value supplied at build time. One [cold boot on physical hardware](board-results.md#automatic-boot-from-power-on) has been verified. A failed bootloader update can disable UART recovery. Keep the original bootloader for serial trials. If a card fails these checks, leave it intact and use the serial RAM path. Never run a filesystem repair on a mounted card.
 
 ## Optional writable Debian installation
 
@@ -103,7 +109,7 @@ Expect `7.4.0-omegapi`, a 12.x release, `mipsel`, `/usr/sbin/init`, and a read-o
 
 ## Recovery and limitations
 
-- Save anything you need elsewhere. Run `sync` then `/sbin/reboot` without pressing SW_RST to return to the default firmware. Do not start the RAM loader. If a test kernel stalls after shutdown, cycle board power once it is safe to do so.
+- Save anything you need elsewhere. Run `sync` then `/sbin/reboot` without pressing SW_RST. With the stock bootloader, the normal boot path starts OpenWrt. With the SD-first bootloader and matched card, it selects Debian again. If a test kernel stalls after shutdown, cycle board power once it is safe to do so.
 - The U-Boot CLI on the tested board responds reliably at 119048 baud. Linux uses 115200. The helper changes the Mac's baud rate during the transition and restores the original settings on exit.
 - U-Boot has a `bootm` command but can report `Unknown command 'loadb'`. For that monitor, the helper uses a 768-byte RAM receiver, checks the addresses and CRC32 of the receiver and kernel, then boots from RAM. Other U-Boot versions may support Kermit. Do not use flash recovery to load this image.
 - A failed transmission can leave the device waiting at the U-Boot prompt. After the helper stops, confirm the prompt and retry with `ram_boot prompt`. Do not type into an active transfer.
