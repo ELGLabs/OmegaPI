@@ -1,5 +1,36 @@
 # Build and test
 
+## Build locally
+
+On Linux or macOS, install Docker, Bash, Python 3.9+, curl, shasum and `qemu-system-mipsel`. The emulator is part of `qemu-system-mips` on Ubuntu and `qemu` in Homebrew.
+
+```sh
+git clone https://github.com/ELGLabs/OmegaPI.git
+cd OmegaPI
+./scripts/rebuild.sh all
+```
+
+The script prints the new `build/rebuild.*/out/` directory and leaves any existing `out/` untouched. For a kernel-only build, place a verified SquashFS, `packages.tsv` and `rootfs.sha256` in `out/`, then run `./scripts/rebuild.sh kernel`. To build a complete card, follow [MicroSD images and releases](#microsd-images-and-releases).
+
+## Development builds
+
+Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/OmegaPI/actions/workflows/rootfs.yml). Artifacts are retained for 14 days. [Tagged releases](https://github.com/ELGLabs/OmegaPI/releases) also include matching sources and checksums.
+
+- `omegapi-cards-<commit>` contains the persistent and RAM image ZIPs.
+- `omegapi-sources-<commit>` contains the project source, Linux and the corresponding Debian source packages.
+- `omegapi-bookworm-mipsel-<commit>` contains the boot kit below. Check out the commit recorded in `REVISION`, extract the kit into `out/` and run `./scripts/verify-local.sh`. Keep the kernel, root and serial receiver together.
+
+| File | Use |
+| --- | --- |
+| `debian12-mipsel.sqfs` | Compressed root filesystem used by the board |
+| `debian12-mipsel.tar.xz` | Same filesystem for extraction, inspection or customization |
+| `debian-usb.ext4.xz`, `debian12-<id>.sqfs.root` | Optional USB partition image and matching SD selector |
+| `omega2s-7.4-ram.uImage` | Legacy U-Boot RAM image with built-in device tree and initramfs |
+| `omega2s-128.dtb`, `linux-7.4-omega.config` | Board device tree and kernel configuration |
+| `uart-to-ram.bin`, `sd-upload-rx` | Helpers for the U-Boot RAM transfer and optional stock Linux SD upload |
+| `packages.tsv`, `source-packages.tsv` | Installed packages and their exact source versions |
+| `SHA256SUMS`, `rootfs.sha256`, `REVISION` | Integrity checks and source commit |
+
 ## Build graph
 
 1. The [workflow](../.github/workflows/rootfs.yml) runs on Ubuntu 24.04 with read-only repository permissions. It installs QEMU and builds two Debian Bookworm Docker layers. The actions are pinned by commit.
@@ -29,11 +60,11 @@
 | Build a separate writable root | [scripts/make-disk-root.sh](../scripts/make-disk-root.sh) and [src/persistent.h](../src/persistent.h) |
 | Inspect the SD, loop and overlay handoff | [src/init.c](../src/init.c) |
 
-Use `./scripts/rebuild.sh all` for a clean build. Logs stay in the generated directory, under `build/`. To rebuild only the kernel for an existing root, first verify the files in `out/`, then run `./scripts/rebuild.sh kernel`. A kernel-only rebuild uses the supplied root and skips the QEMU package bootstrap.
+Logs stay in the generated directory under `build/`. A kernel-only rebuild skips the QEMU package bootstrap.
 
 The rootfs build tracks the signed Bookworm main archive. Exact package versions are recorded in each run. Timestamps, build IDs and package updates can change hashes between runs. Keep the kernel and root image paired. Do not overwrite a tested root image with an unrelated CI artifact.
 
-For local validation use `./scripts/verify-local.sh` after extracting a binary artifact into `out/`. The serial tests run against simulated transcripts and do not send data to a device. The optional upstream compatibility check and UART fallback simulation require the additional source and emulator build trees described by their respective scripts.
+The serial tests in `./scripts/verify-local.sh` run against simulated transcripts and do not send data to a device. The optional upstream compatibility check and UART fallback simulation require the additional source and emulator build trees described by their respective scripts.
 
 ## MicroSD images and releases
 

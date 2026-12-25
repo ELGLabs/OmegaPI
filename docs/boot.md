@@ -1,6 +1,16 @@
-# One-time serial boot
+# Booting OmegaPI
 
-This guide targets the **128 MiB MT7688** board, the original Onion 4.3.0.3 U-Boot and a macOS host. Back up the SD card before changing its contents. No firmware update or change to the saved U-Boot environment is required.
+This guide covers the **128 MiB MT7688** board. For stock Onion 4.3.0.3 U-Boot and a macOS host, go to [one-time serial boot](#prepare-a-matching-set). The serial procedure leaves the installed bootloader and saved environment unchanged.
+
+## Check the bootloader pairing
+
+The [v0.1.0 images](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) match the [tested SD-first bootloader](board-results.md#automatic-boot-from-power-on). If your bootloader pins a specific build, compare all three values in the release's `monitor-pair.h` with the ones used to build your bootloader.
+
+| Boot set | Kernel bytes | Kernel CRC32 |
+| --- | ---: | --- |
+| `bbdfc2e558a56b07` | 4,073,785 | `a5be437c` |
+
+Use [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/SHA256SUMS) for the downloaded ZIPs and [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/IMAGES.sha256) for extracted images. Writing an image erases the card. Keep any OpenWrt extroot card separate. If macOS offers to initialize the ext4 card, decline.
 
 ## Watch an automatic SD boot
 
@@ -9,6 +19,8 @@ On a board that already has the [tested SD-first bootloader](board-results.md#au
 During a one-time transfer, the helper temporarily reads the UART stream itself. Screen displays progress messages. The helper records the filtered console in `build/serial-<timestamp>.log`. In another terminal, use `tail -f` with the path printed on the latest `UART log` line in `build/board-boot.log`. Once a normal boot has finished, `dmesg` can show the kernel messages. Only a console recording captures the preceding U-Boot messages.
 
 ## Prepare a matching set
+
+For stock U-Boot, download the [v0.1.0 boot kit](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/OmegaPI-bbdfc2e558a56b07-boot-kit.zip) or use a [development build](build.md#development-builds). The serial helper loads Linux into RAM. Never use a firmware updater to install the Debian uImage.
 
 1. Check out the revision recorded in the artifact's `REVISION` in a fresh directory. Extract the artifact directly into `out/`. You should see `out/SHA256SUMS`, not another directory under `out/`. Verify with `./scripts/verify-local.sh`.
 2. On the first ext4 partition of the microSD card, create the directory `omegapi-bookworm` at its root. Copy the file from `out/debian12-mipsel.sqfs` as `debian12-<id>.sqfs` inside. Obtain the ID with `cut -c1-16 out/rootfs.sha256`. Do not write the archive or the kernel over a block device. The existing OpenWrt extroot and its data can stay in place.
@@ -95,17 +107,18 @@ Use the [separate partition guide](persistent-root.md) before powering on. A mat
 
 ## Confirm a native boot
 
+Check `cat /run/omega-origin` first. A writable installation reports `Debian ext4 persistent root` and uses the ext4 partition directly. If you see `tmpfs upper`, changes live in RAM and disappear on reboot. The first RAM session grants root access over UART without a password. Keep the console private. Wi-Fi and Ethernet start unconfigured, with no SSH server or open access point.
+
 ```sh
 uname -r
 cat /etc/debian_version
 dpkg --print-architecture
 readlink /proc/1/exe
 cat /run/omega-origin
-cat /sys/block/loop0/ro
 df -h /
 ```
 
-Expect `7.4.0-omegapi`, a 12.x release, `mipsel`, `/usr/sbin/init`, and a read-only loop device. The origin file distinguishes an SD-backed boot from the optional in-memory UART fallback. The kernel mounts the carrier with `ro,noload`, validates the SquashFS, and builds a temporary OverlayFS root. The tested MT7688 boot used the SD card. The UART root fallback was verified in QEMU.
+Expect `7.4.0-omegapi`, a 12.x release, `mipsel` and `/usr/sbin/init`. In RAM mode, `cat /sys/block/loop0/ro` should return `1`. The kernel mounts the carrier with `ro,noload`, validates the SquashFS and builds a temporary OverlayFS root. The tested MT7688 boot used the SD card. The UART root fallback was verified in QEMU.
 
 ## Recovery and limitations
 
