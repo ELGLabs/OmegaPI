@@ -14,6 +14,8 @@ import ram_uart
 
 
 class HardwareTests(unittest.TestCase):
+    paired = bytes(32) + b"OmegaPI-0123456789abcdef-000001\0"
+
     def parse(self, line):
         return omega.parser().parse_args(line.split())
 
@@ -146,13 +148,13 @@ class HardwareTests(unittest.TestCase):
     @patch.object(ram_uart, "install")
     @patch.object(ram_uart, "cmd", return_value=b"Application terminated, rc = 0x5")
     def test_missing_sd(self, cmd, install):
-        self.assertFalse(ram_uart.read_sd(None, lambda x: None, b"data"))
-        self.assertEqual(cmd.call_args.args[1], "go a1000000")
+        self.assertFalse(ram_uart.read_sd(None, lambda x: None, self.paired))
+        self.assertEqual(cmd.call_args.args[1], "go a1000000 0123456789abcdef")
 
     @patch.object(ram_uart, "install")
     @patch.object(ram_uart, "cmd", return_value=b"Application terminated, rc = 0x0")
     @patch.object(ram_uart, "check_crc", side_effect=RuntimeError("mismatch"))
     def test_card_crc_failure_stops(self, check, cmd, install):
         with self.assertRaisesRegex(RuntimeError, "mismatch"):
-            ram_uart.read_sd(None, lambda x: None, b"data")
-        check.assert_called_once_with(None, 0x82000000, b"data")
+            ram_uart.read_sd(None, lambda x: None, self.paired)
+        check.assert_called_once_with(None, 0x82000000, self.paired)

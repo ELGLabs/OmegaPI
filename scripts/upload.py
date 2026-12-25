@@ -58,6 +58,13 @@ def prepare(link):
     return location + "/rx"
 
 
+def validate_receiver(header, pos, speed):
+    # The MIPS receiver reports the resume offset and negotiated baud rate.
+    expected = f"OMEGA-RX {pos} {speed}".encode("ascii")
+    if not header.splitlines() or header.splitlines()[-1] != expected:
+        raise RuntimeError("Mismatched receiver offset or baud rate")
+
+
 def transfer(link, rx, data, folder, speed, log, delta=None):
     length = len(data)
     digest = hashlib.sha256(data).hexdigest()
@@ -100,8 +107,7 @@ def transfer(link, rx, data, folder, speed, log, delta=None):
         header = link.read_to(
             rb"OMEGA-RX [0-9]+ [0-9]+\r?\n|root@Omega-[0-9A-Fa-f]{4}:/# ", 6
         )
-        if f"OMEGA-RX {pos} {length}".encode() not in header:
-            raise RuntimeError(repr(header[-220:]))
+        validate_receiver(header, pos, speed)
         time.sleep(0.08)
         link.raw(speed)
         start = pos
@@ -157,7 +163,10 @@ def transfer(link, rx, data, folder, speed, log, delta=None):
 def main():
     mode = sys.argv[1]
     speed = int(sys.argv[2])
-    if mode not in ("test", "send", "kernel", "delta") or speed not in (115200, 500000):
+    if mode not in ("test", "send", "kernel", "paired", "delta") or speed not in (
+        115200,
+        500000,
+    ):
         raise ValueError()
     with open(ROOT / "build" / ("transfer-" + mode + ".log"), "a", buffering=1) as f:
 
@@ -186,7 +195,7 @@ def main():
                 else:
                     folder = "/overlay/omegapi-bookworm"
                     name = name_for(data)
-                    if mode == "kernel":
+                    if mode in ("kernel", "paired"):
                         from kermit_omega import verify_image
 
                         digest = hashlib.sha256(data).hexdigest()
@@ -196,7 +205,11 @@ def main():
                             timeout=120,
                         )
                         data = verify_image(ROOT / "out/omega2s-7.4-ram.uImage")
-                        name = "omega.uimg"
+                        name = (
+                            "omega.uimg"
+                            if mode == "kernel"
+                            else f"omega-{digest[:16]}.uimg"
+                        )
                     log("SD destination " + folder + "/" + name)
                     if b"\nEXISTS\r" in link.shell(
                         f"test -e {folder}/{name} && echo EXISTS"

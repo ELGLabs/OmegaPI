@@ -39,7 +39,7 @@ def install(link, log, probe=False):
     buf = path.read_bytes()
     if probe:
         checks = [
-            "8e9ce00d5d9eb0e2e36cc6917afb1deab8769d5c222c974a9ba8e6b400ba8ef7  sd-read.bin"
+            "ca09a6fa4164780a5ea51eb00869d1cab9656f606199c05cc5188962814d9fe1  sd-read.bin"
         ]
     else:
         checks = path.with_name("SHA256SUMS").read_text().splitlines()
@@ -76,9 +76,13 @@ def install(link, log, probe=False):
 
 def read_sd(link, log, data):
     """Run only the matching read-only diagnostic from the bootloader fork."""
+    match = re.fullmatch(rb"OmegaPI-([0-9a-f]{16})-[0-9a-f]{6}\x00", data[32:64])
+    if not match:
+        raise ValueError("Expected the paired OmegaPI kernel name")
+    image_id = match.group(1).decode("ascii")
     install(link, log, probe=True)
     log("Starting the SD diagnostic in RAM")
-    reply = cmd(link, f"go {STUB_ADDR:x}", 75)
+    reply = cmd(link, f"go {STUB_ADDR:x} {image_id}", 75)
     code = re.search(rb"Application terminated, rc = 0x([a-fA-F0-9]+)", reply)
     if not code:
         raise RuntimeError("Missing SD diagnostic result")
