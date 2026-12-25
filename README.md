@@ -1,6 +1,6 @@
 # OmegaPI
 
-Debian 12 Bookworm (`mipsel`) and Linux 7.4 for the Onion Omega2+ and Omega2S+.
+Debian 12 Bookworm (`mipsel`) and [Linux 7.4](https://github.com/ELGLabs/linux/tree/OmegaPI) for the Onion Omega2+ and Omega2S+.
 
 128 MiB RAM · 32 MiB SPI NOR · microSD
 

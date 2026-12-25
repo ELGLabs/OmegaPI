@@ -43,10 +43,22 @@ required = {
 }
 need(required <= verified, f"unchecked artifacts: {required - verified}")
 cfg = (out / "linux-7.4-omega.config").read_text()
+if "CONFIG_DTB_OMEGAPI=y\n" in cfg:
+    need("KERNEL_REVISION" in verified, "missing kernel revision")
+    commit = (out / "KERNEL_REVISION").read_text()
+    need(re.fullmatch(r"[0-9a-f]{40}\n", commit), "invalid kernel revision")
+    need(commit == (base / "scripts/linux.commit").read_text(), "kernel pin mismatch")
+    for option in ("PINCTRL_OMEGA2", "NVMEM_OMEGA2_FACTORY"):
+        need(f"CONFIG_{option}=y\n" in cfg, option)
+else:
+    # Published v0.1.0 kits predate the fork and embed the old Omega2+ DT.
+    need("KERNEL_REVISION" not in verified, "unexpected legacy kernel revision")
+    need("CONFIG_DTB_OMEGA2P=y\n" in cfg, "DTB_OMEGA2P")
+for option in ("OMEGAPI_MALTA_TEST", "GPIO_SIM"):
+    need(not re.search(rf"^CONFIG_{option}=[ym]$", cfg, re.M), "simulator in board kernel")
 for option in [
     "CPU_LITTLE_ENDIAN",
     "CPU_MIPS32_R2",
-    "DTB_OMEGA2P",
     "MIPS_FP_SUPPORT",
     "BLK_DEV_INITRD",
     "MMC_MTK",

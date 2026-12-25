@@ -26,6 +26,10 @@ for mode in persistent ram; do
          "$(sha256sum "$cards/$file" | cut -d' ' -f1)"
 done
 cp "$cards/monitor-pair.h" LICENSE THIRD_PARTY.md dist/cards/
+if [[ -f "$workdir/out/KERNEL_REVISION" ]]; then
+    cmp scripts/linux.commit "$workdir/out/KERNEL_REVISION"
+    cp "$workdir/out/KERNEL_REVISION" dist/cards/
+fi
 cp "$workdir/build/firmware/LICENSE" dist/cards/LICENSE.ralink
 git rev-parse HEAD >dist/cards/SD-REVISION
 (cd "$cards"; sha256sum *.img) >dist/cards/IMAGES.sha256

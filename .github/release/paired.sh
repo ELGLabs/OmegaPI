@@ -8,7 +8,7 @@ id=bbdfc2e558a56b07
 (cd inputs && sha256sum -c ../.github/release/v0.1.0.sha256)
 mkdir -p build
 work=$(mktemp -d build/rebuild.XXXXXXXX)
-cp -R scripts tests patches src "$work/"
+cp -R scripts tests src "$work/"
 mkdir -p "$work"/{build/firmware,out,sources}
 unzip -q "inputs/OmegaPI-$id-boot-kit.zip" -d "$work/out"
 unzip -q "inputs/OmegaPI-$id-sources.zip" -d "$work/sources"

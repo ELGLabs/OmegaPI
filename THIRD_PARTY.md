@@ -4,8 +4,8 @@ OmegaPI's original code and build recipes use the [GNU General Public License, v
 
 ## Linux and MMC support
 
-- [Linux 7.4](https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz) provides the kernel, the Omega2+ device tree and the nolibc headers. Consult its `COPYING`, `LICENSES/` and individual SPDX identifiers. The [kernel licensing rules](https://docs.kernel.org/process/license-rules.html) describe the syscall exception. The build validates the tarball hash before extraction.
-- The SD and PWM clock patches in [patches/](patches/) come from [OpenWrt's ramips 6.18 patch set](https://github.com/openwrt/openwrt/tree/main/target/linux/ramips/patches-6.18). They are Linux driver changes by Shiji Yang. Original authorship, dates and sign-offs are retained. The build adjusts patch context for Linux 7.4. The project also configures the MT7688 digital SD pads, drawing on the [OpenWrt SDXC report](https://github.com/openwrt/openwrt/issues/24221).
+- [ELGLabs/linux on OmegaPI](https://github.com/ELGLabs/linux/tree/OmegaPI) contains the downstream board drivers, device tree, configuration and test fixtures. Its base is [Linux v7.4](https://github.com/torvalds/linux/tree/v7.4). See [the pinned revision](scripts/linux.commit) and the kernel's `COPYING`, `LICENSES/` and individual SPDX identifiers.
+- SD tuning, command handling and PWM clocks incorporate Shiji Yang's [OpenWrt ramips changes](https://github.com/openwrt/openwrt/tree/main/target/linux/ramips/patches-6.18). The [original patches with credits, dates and sign-offs](https://github.com/ELGLabs/OmegaPI/tree/66c982f/patches) remain in the project history. The MT7688 pad selection draws on the [OpenWrt SDXC report](https://github.com/openwrt/openwrt/issues/24221).
 - The board's existing Onion U-Boot stays on the device. Its source and firmware are not part of the generated images. The optional compatibility test in `tests/onion-wire.py` uses a local copy of [Onion's bootloader source](https://github.com/OnionIoT/omega2-bootloader/tree/aa4d13314f6e2553d8aaf871acb6bd2643b32199). The RAM receiver in this repository is a standalone implementation.
 
 ## Wireless firmware
@@ -16,7 +16,7 @@ The OpenWrt board description and [Onion Arduino Dock 2 configuration](https://g
 
 ## Debian
 
-Each Debian package retains its own license and copyright. See `/usr/share/doc/<package>/copyright` and `/usr/share/common-licenses/` in the image. The published source artifact contains matching source packages identified by the target dpkg database, including the Debian patches, upstream archives and .dsc files. It also includes the upstream Linux tarball and a source snapshot of the build scripts, changes and device tree at the artifact's commit.
+Each Debian package retains its own license and copyright. See `/usr/share/doc/<package>/copyright` and `/usr/share/common-licenses/` in the image. The published source artifact contains matching source packages identified by the target dpkg database, including the Debian patches, upstream archives and .dsc files. It also includes a source snapshot of the build scripts and the full kernel source tree at the recorded kernel commit. The original v0.1.0 kit uses the upstream Linux tarball and the board changes from its matching OmegaPI source snapshot.
 
 Source and binary artifacts are published on the same workflow run with the same retention period. Anyone redistributing these images should retain the matching sources, license texts and notices, and review the applicable licenses and [Debian's distribution guidance](https://www.debian.org/CD/vendors/legal). A later rebuild can resolve different versions.
 

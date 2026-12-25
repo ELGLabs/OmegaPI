@@ -2,7 +2,7 @@
 
 ## Build locally
 
-On Linux or macOS, install Docker, Bash, Python 3.9+, curl, shasum and `qemu-system-mipsel`. The emulator is part of `qemu-system-mips` on Ubuntu and `qemu` in Homebrew.
+On Linux or macOS, install Git, Docker, Bash, Python 3.9+, curl, gzip, shasum and `qemu-system-mipsel`. The emulator is part of `qemu-system-mips` on Ubuntu and `qemu` in Homebrew.
 
 ```sh
 git clone https://github.com/ELGLabs/OmegaPI.git
@@ -11,6 +11,16 @@ cd OmegaPI
 ```
 
 The script prints the new `build/rebuild.*/out/` directory and leaves any existing `out/` untouched. For a kernel-only build, place a verified SquashFS, `packages.tsv` and `rootfs.sha256` in `out/`, then run `./scripts/rebuild.sh kernel`. To build a complete card, follow [MicroSD images and releases](#microsd-images-and-releases).
+
+## Kernel source
+
+The board and Malta tests use the [OmegaPI branch of ELGLabs/linux](https://github.com/ELGLabs/linux/tree/OmegaPI), forked from [Linux v7.4](https://github.com/torvalds/linux/tree/v7.4). The build fetches the exact commit in [scripts/linux.commit](../scripts/linux.commit). Updating the branch or upstream Linux has no effect on an existing pin.
+
+The host caches Git objects under `build/linux.git` and exports the pinned tree with `git archive`. Extraction runs inside Linux to preserve filenames that differ only in case. The board uses `omegapi_defconfig`. QEMU uses `omegapi_malta_defconfig`. The build sets the generated initramfs path and selects uncompressed initramfs data before the final kernel compression. It never applies source patches.
+
+To change the kernel, commit and push the change on the kernel fork, update `scripts/linux.commit` to the reviewed 40-character commit ID and run `./scripts/rebuild.sh all`. Check the board and simulator results before releasing. For an upstream version change, also review the versioned filenames, release metadata and compatibility checks. A pinned U-Boot checks the entire kernel image, so keep the existing card and boot kit until you have tested a new pairing.
+
+New source artifacts include `linux-omegapi.tar.gz`, the tree used for both kernels. The boot kit, source bundle and card artifact record the same `KERNEL_REVISION`. The hardware-paired [v0.1.0 release](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) retains its original kernel and sources.
 
 ## Development builds
 
@@ -29,7 +39,7 @@ Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/Om
 | `omega2s-128.dtb`, `linux-7.4-omega.config` | Board device tree and kernel configuration |
 | `uart-to-ram.bin`, `sd-upload-rx` | Helpers for the U-Boot RAM transfer and optional stock Linux SD upload |
 | `packages.tsv`, `source-packages.tsv` | Installed packages and their exact source versions |
-| `SHA256SUMS`, `rootfs.sha256`, `REVISION` | Integrity checks and source commit |
+| `SHA256SUMS`, `rootfs.sha256`, `REVISION`, `KERNEL_REVISION` | Integrity checks, project revision and kernel revision |
 
 ## Build graph
 
@@ -37,10 +47,10 @@ Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/Om
 2. [prepare.sh](../scripts/prepare.sh) verifies the Debian archive signature and runs the foreign first stage of debootstrap for little-endian MIPS. It downloads the Debian Malta kernel and matching modules for the emulator.
 3. An offline MIPS guest configures packages in a disposable virtual disk. The guest sees only the 185 or so signed-archive package entries already fetched for that build, reducing emulated dependency scans. The guest writes the root archive to a second disk and unmounts it before shutdown. The host extracts the archive using debugfs. This requires neither a physical disk nor host binfmt registration.
 4. [pack-root.sh](../scripts/pack-root.sh) configures SysV init, the local console, package manifests and a volatile development environment. The tar archive preserves numeric ownership and extended attributes. The board uses the XZ-compressed SquashFS. Inspect or customize the tarball in an empty Linux directory with GNU tar.
-5. Linux 7.4 is verified against the SHA-256 pinned in [rebuild.sh](../scripts/rebuild.sh). The build enables FPU emulation for the MIPS 24KEc, SD, ext4, loop, SquashFS and OverlayFS. It embeds the device tree, initramfs, signed regulatory database and pinned MT7628 firmware. The firmware hashes and license are checked by [fetch-firmware.sh](../scripts/fetch-firmware.sh). The receiver and kernel are paired with the generated root image.
+5. [fetch-kernel.sh](../scripts/fetch-kernel.sh) fetches the pinned Linux commit. [unpack-kernel.sh](../scripts/unpack-kernel.sh) checks the archive checksum and commit ID before extraction. The build enables FPU emulation for the MIPS 24KEc, SD, ext4, loop, SquashFS and OverlayFS. It embeds the device tree, initramfs, signed regulatory database and pinned MT7628 firmware. The firmware hashes and license are checked by [fetch-firmware.sh](../scripts/fetch-firmware.sh). The receiver and kernel are paired with the generated root image.
 6. The offline smoke test boots the same SquashFS using an emulated 24KEc with 128 MiB RAM and a Debian Malta kernel. It checks that Debian reaches a console with SysV init as PID 1, then runs `omega-selftest` to validate the Python bindings, board utilities, firmware files and AVRDUDE programmer definition. The board uses the MT7688 uImage, which is separately checked for type, checksums, load address, device tree and initramfs.
 7. [qemu-radio.sh](../scripts/qemu-radio.sh) creates a test-only initrd with two Linux `mac80211_hwsim` radios. [qemu-radio.py](../tests/qemu-radio.py) exercises the AP and station helpers in separate network namespaces. It generates an ephemeral key in the guest, checks DHCP and a ping across the simulated radio link, then stops both sides and checks that configuration files are gone. The guest has no host network adapter. This test is independent of the physical MT7688 driver.
-8. A second, isolated Linux 7.4 Malta build runs the [GPIO test](../tests/gpio-sim.sh). Only the simulator uses the [Linux gpio-sim driver](https://docs.kernel.org/admin-guide/gpio/gpio-sim.html) with a label and offset matching bank 0. It exercises line direction, value changes, release and protected-pin rejection. A [test-only peripheral](../tests/avr-sim.h) responds to the actual AVRDUDE GPIO bit stream using the [ATmega328P serial programming instructions](https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf#page=256). It checks a missing Dock, a wrong chip signature, the expected signature, backup to Intel HEX, verification against known data, refusal to overwrite an existing backup and release of all four lines. No write commands are implemented in the model. It cannot validate electrical timing or level shifting. The same guest registers [virtual I²C and SPI targets](../tests/bus-sim.c) for the [Python adapter test](../tests/omega-buses.py). It checks I²C register and raw writes, a repeated-start read, SPI CS1 write-then-read and GPIO input/output. The board kernel has no simulator.
+8. A second, isolated Linux 7.4 Malta build runs the [GPIO test](../tests/gpio-sim.sh). Only the simulator uses the [Linux gpio-sim driver](https://docs.kernel.org/admin-guide/gpio/gpio-sim.html) with a label and offset matching bank 0. It exercises line direction, value changes, release and protected-pin rejection. A [test-only peripheral](https://github.com/ELGLabs/linux/blob/OmegaPI/drivers/gpio/omegapi-avr.h) responds to the actual AVRDUDE GPIO bit stream using the [ATmega328P serial programming instructions](https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf#page=256). It checks a missing Dock, a wrong chip signature, the expected signature, backup to Intel HEX, verification against known data, refusal to overwrite an existing backup and release of all four lines. No write commands are implemented in the model. It cannot validate electrical timing or level shifting. The same guest registers [virtual I²C and SPI targets](https://github.com/ELGLabs/linux/blob/OmegaPI/drivers/spi/omegapi-buses.c) for the [Python adapter test](../tests/omega-buses.py). It checks I²C register and raw writes, a repeated-start read, SPI CS1 write-then-read and GPIO input/output. The board kernel has no simulator.
 9. The workflow builds a separate, pristine USB partition image. [qemu-disk.py](../tests/qemu-disk.py) runs with a disposable copy in a guest with no network. It checks a mismatched UUID, the first-login flow and the survival of a test file and login across a reboot, and restoration and removal of a saved WPA2 AP on a virtual radio. The copy is discarded. Only the pristine image with a locked account is packaged.
 10. Pushes to `main` that affect the build and manual dispatches publish artifacts. Pull requests build and test without publishing. Source bundles are uploaded before binary artifacts. The workflow requires no repository secrets, has no release permission and never connects to physical hardware.
 
@@ -51,12 +61,13 @@ Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/Om
 | Select target packages | [scripts/prepare.sh](../scripts/prepare.sh) |
 | Adjust the Debian root or timezone | [scripts/pack-root.sh](../scripts/pack-root.sh) |
 | Change the serial development console | [src/console](../src/console) |
-| Configure SD and serial pins | [src/omega-sd.dtsi](../src/omega-sd.dtsi) |
-| Inspect the MT7688 driver changes | [scripts/prepare-mmc.sh](../scripts/prepare-mmc.sh) |
+| Configure SD and serial pins | [arch/mips/boot/dts/ralink/omegapi.dts](https://github.com/ELGLabs/linux/blob/OmegaPI/arch/mips/boot/dts/ralink/omegapi.dts) |
+| Inspect the SD driver | [drivers/mmc/host/mtk-sd.c](https://github.com/ELGLabs/linux/blob/OmegaPI/drivers/mmc/host/mtk-sd.c) |
 | Update the board tools | [src/omega.py](../src/omega.py) |
-| Inspect the read-only factory provider | [src/omega-factory.c](../src/omega-factory.c) |
-| Check the GPIO, SPI and wireless changes | [scripts/prepare-hardware.sh](../scripts/prepare-hardware.sh) |
-| Select built-in kernel features | [scripts/configure-kernel.sh](../scripts/configure-kernel.sh) |
+| Inspect the read-only factory provider | [drivers/nvmem/omega-factory.c](https://github.com/ELGLabs/linux/blob/OmegaPI/drivers/nvmem/omega-factory.c) |
+| Change expansion pin multiplexing | [drivers/pinctrl/omega-pins.c](https://github.com/ELGLabs/linux/blob/OmegaPI/drivers/pinctrl/omega-pins.c) |
+| Select built-in kernel features | [arch/mips/configs/omegapi_defconfig](https://github.com/ELGLabs/linux/blob/OmegaPI/arch/mips/configs/omegapi_defconfig) |
+| Inspect the Malta test configuration | [omegapi_malta_defconfig](https://github.com/ELGLabs/linux/blob/OmegaPI/arch/mips/configs/omegapi_malta_defconfig) |
 | Build a separate writable root | [scripts/make-disk-root.sh](../scripts/make-disk-root.sh) and [src/persistent.h](../src/persistent.h) |
 | Inspect the SD, loop and overlay handoff | [src/init.c](../src/init.c) |
 

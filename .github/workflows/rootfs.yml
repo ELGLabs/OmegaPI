@@ -8,7 +8,6 @@ on:
     paths:
       - '.github/workflows/rootfs.yml'
       - 'Dockerfile*'
-      - 'patches/**'
       - 'scripts/**'
       - 'src/**'
       - 'tests/**'
@@ -16,7 +15,6 @@ on:
     paths:
       - '.github/workflows/rootfs.yml'
       - 'Dockerfile*'
-      - 'patches/**'
       - 'scripts/**'
       - 'src/**'
       - 'tests/**'
@@ -55,7 +53,6 @@ jobs:
           WORKDIR: ${{ steps.images.outputs.workdir }}
         run: |
           docker run --rm --network none -v "$PWD/$WORKDIR:/work" \
-            -v "$PWD/build/linux-7.4.tar.xz:/linux-source.tar.xz:ro" \
             omegapi-linux:local bash scripts/test-mainline.sh
           cd "$WORKDIR"
           python3 tests/qemu-radio.py --gpio

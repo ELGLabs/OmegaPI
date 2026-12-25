@@ -70,7 +70,7 @@ omega pwm off --channel 2
 omega mux set uart2 uart
 ```
 
-`omega mux set uart2 gpio` releases both UART2 pins for general I/O. For other assignments, adjust [the board device tree](../src/omega-sd.dtsi) and rebuild. UART0, UART1, the Dock reset line, I²C, SPI and SD are excluded from runtime switching. The tools do not use `/dev/mem`.
+`omega mux set uart2 gpio` releases both UART2 pins for general I/O. For other assignments, adjust [the board device tree](https://github.com/ELGLabs/linux/blob/OmegaPI/arch/mips/boot/dts/ralink/omegapi.dts) and rebuild. UART0, UART1, the Dock reset line, I²C, SPI and SD are excluded from runtime switching. The tools do not use `/dev/mem`.
 
 ### Onion command compatibility
 

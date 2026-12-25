@@ -27,8 +27,6 @@ for file in regulatory.db regulatory.db.p7s; do
         echo "file /lib/firmware/$file /work/build/firmware/$file 0644 0 0" >>early.list
     fi
 done
-bash /work/scripts/prepare-mmc.sh
-bash /work/scripts/prepare-hardware.sh
 bash /work/scripts/configure-kernel.sh
 make -j"${JOBS:-7}" vmlinux.bin
 entry=$(mipsel-linux-gnu-readelf -h vmlinux | awk '/Entry point address/ {print $4}')
@@ -37,7 +35,7 @@ test "$load" = 0x80000000
 test "$((entry))" -gt "$((load))"
 test "$((entry))" -lt "$((load+0x1000000))"
 mipsel-linux-gnu-size vmlinux
-cp arch/mips/boot/dts/ralink/omega2p.dtb /work/out/omega2s-128.dtb
+cp arch/mips/boot/dts/ralink/omegapi.dtb /work/out/omega2s-128.dtb
 cp arch/mips/boot/vmlinux.bin /work/build/omega-linux.bin
 python3 - <<'PY'
 import lzma,struct,pathlib

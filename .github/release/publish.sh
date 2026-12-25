@@ -33,6 +33,11 @@ else
         (cd "$part" && sha256sum -c SHA256SUMS)
     done
     cmp images/source-packages.tsv sources/source-packages.tsv
+    cmp images/KERNEL_REVISION sources/KERNEL_REVISION
+    cmp scripts/linux.commit sources/KERNEL_REVISION
+    cmp cards/KERNEL_REVISION sources/KERNEL_REVISION
+    cp cards/KERNEL_REVISION assets/
+    test -s sources/linux-omegapi.tar.gz
     test "$(cut -c1-16 images/rootfs.sha256)" = "$id"
     (cd images && zip -q0 "../assets/$prefix-boot-kit.zip" *)
     (cd sources && zip -q0 "../assets/$prefix-sources.zip" *)

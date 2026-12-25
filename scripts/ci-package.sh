@@ -8,7 +8,7 @@ workdir=${1:?pass the output directory from rebuild.sh}
 mkdir -p dist/{sources,images}
 files=(debian12-mipsel.sqfs debian12-mipsel.tar.xz omega2s-7.4-ram.uImage
        omega2s-128.dtb linux-7.4-omega.config uart-to-ram.bin sd-upload-rx
-       rootfs.sha256 packages.tsv source-packages.tsv SHA256SUMS)
+       rootfs.sha256 packages.tsv source-packages.tsv KERNEL_REVISION SHA256SUMS)
 for file in "${files[@]}"; do
     test -s "$workdir/out/$file"
     cp "$workdir/out/$file" dist/images/
@@ -23,7 +23,10 @@ cp "$disk/debian12-$id.sqfs.root" dist/images/
 (cd dist/images && xz -t debian-usb.ext4.xz &&
     shasum -a 256 debian-usb.ext4.xz "debian12-$id.sqfs.root" >>SHA256SUMS)
 docker run --rm -v "$PWD/$workdir:/work" omegapi-linux:local bash scripts/source-bundle.sh
-cp "$workdir/build/debian-sources.tar" build/linux-7.4.tar.xz dist/sources/
+cmp scripts/linux.commit dist/images/KERNEL_REVISION
+cmp dist/images/KERNEL_REVISION "$workdir/build/KERNEL_REVISION"
+(cd "$workdir/build" && sha256sum -c linux-omegapi.tar.gz.sha256)
+cp "$workdir/build/"{debian-sources.tar,linux-omegapi.tar.gz,KERNEL_REVISION} dist/sources/
 git archive --format=tar.gz --prefix=OmegaPI/ --output=dist/sources/omegapi-source.tar.gz HEAD
 cp dist/images/source-packages.tsv dist/sources/
 git rev-parse HEAD >dist/images/REVISION
@@ -39,6 +42,9 @@ python3 "$workdir/scripts/check-artifacts.py" dist/images
 if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
         echo '### Debian 12 · mipsel'
+        kernel=$(cat dist/images/KERNEL_REVISION)
+        echo "Linux source [ELGLabs/linux@$kernel](https://github.com/ELGLabs/linux/commit/$kernel)"
+        echo
         echo 'The 128 MiB MIPS Malta guest booted the new root filesystem and verified SysV init as PID 1. Two simulated wireless radios passed WPA2 association, DHCP, ICMP and teardown. A separate ext4 root retained a file across reboots. A mismatched UUID selected the RAM overlay and left the disk unchanged.'
         echo
         echo 'Download the images and matching sources from the artifacts section of this run.'
