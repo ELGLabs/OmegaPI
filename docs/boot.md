@@ -1,18 +1,19 @@
-# Booting OmegaPI
+# Serial boot reference
 
-For a new installation, start with the [U-Boot and Debian guide](install.md). The instructions below also cover existing OpenWrt extroot cards and the original serial tools.
+**Installing from a release?** Follow the [illustrated installation guide](install.md). It covers [one-time boot with a Mac](install.md#try-debian-over-uart) and [automatic boot with Web Recovery](install.md#install-u-boot-with-web-recovery).
 
-This guide covers the **128 MiB MT7688** board. For stock Onion 4.3.0.3 U-Boot and a macOS host, go to [one-time serial boot](#prepare-a-matching-set). The serial procedure leaves the installed bootloader and saved environment unchanged.
+Use this page to keep an existing OpenWrt card, transfer files over UART or diagnose a boot problem. The serial commands target Onion U-Boot 4.3.0.3 on a 128 MiB board. They leave the installed bootloader and its saved settings unchanged.
 
 ## Check the bootloader pairing
 
-The [v0.1.0 images](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) match the [tested SD-first bootloader](board-results.md#automatic-boot-from-power-on). If your bootloader pins a specific build, compare all three values in the release's `monitor-pair.h` with the ones used to build your bootloader.
+Use the card from the same release as your OmegaPI bootloader. If you built your own, compare all three values in `monitor-pair.h`. A separate Actions build can produce a different kernel even at the same Git revision.
 
-| Boot set | Kernel bytes | Kernel CRC32 |
-| --- | ---: | --- |
-| `bbdfc2e558a56b07` | 4,073,785 | `a5be437c` |
+| Release | Boot set | Kernel bytes | Kernel CRC32 |
+| --- | --- | ---: | --- |
+| [v0.2.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.2.0) | `70a5f87566e74260` | 4,073,795 | `cbd4aa4c` |
+| [v0.1.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) | `bbdfc2e558a56b07` | 4,073,785 | `a5be437c` |
 
-For v0.1.0, use [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/SHA256SUMS) for the downloaded ZIPs and [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/IMAGES.sha256) for extracted images. Writing an image erases the card. Keep any OpenWrt extroot card separate. If macOS offers to initialize the ext4 card, decline.
+The [hardware test](board-results.md#automatic-boot-from-power-on) used the v0.1.0 bootloader. In the MIPS model, it selects OpenWrt with either v0.2.0 card. To replace that card, use the [v0.1.0 downloads](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) and their [image checksums](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/IMAGES.sha256).
 
 ## Watch an automatic SD boot
 

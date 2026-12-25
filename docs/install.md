@@ -1,125 +1,244 @@
-# Install OmegaPI from U-Boot to Debian
+# Install Debian on your Omega
 
-This guide covers **Onion Omega2+ and Omega2S+ with 128 MiB RAM, 32 MiB SPI NOR and a 192 KiB boot partition**. Stop if the hardware or flash layout differs. The 64 MiB Omega2 and Omega2S are unsupported.
+Debian lives on the **microSD card**. U-Boot is the program on your Omega that decides whether to start Debian or OpenWrt.
 
-| Starting point | Route |
+You need an **Omega2+ or Omega2S+** (128 MiB RAM, 32 MiB flash), a spare microSD card (4 GB or larger), a card reader and a USB serial connection to UART0.
+
+| I want to… | Follow these steps |
 | --- | --- |
-| A matching SD-first U-Boot is already installed | [Prepare the card](#prepare-the-card) and [boot Debian](#first-boot). Leave SPI alone. |
-| Stock Onion firmware, UART only | [Try Debian over UART](#try-debian-over-uart). Repeat after power loss. |
-| Stock Onion firmware, UART and Ethernet, verified SPI backup and a working external recovery method | Test the card over UART first. For unattended boot, [install the matched U-Boot](#install-the-matched-u-boot). |
+| Try Debian with just a Mac and UART | [Prepare the card](#prepare-the-card) → [Start Debian](#try-debian-over-uart) → [Log in](#first-boot) |
+| Start Debian automatically | Try Debian first, then [install U-Boot over Ethernet](#install-u-boot-with-web-recovery). |
+| Replace a card after installing U-Boot | [Prepare a card](#prepare-the-card) from the **same release** → [Log in](#first-boot) |
 
-**Already running the original OmegaPI v0.1.0 boot set?** Keep the [v0.1.0 card](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) with that bootloader. A newer card may fall back to OpenWrt. A new U-Boot is optional.
-
-## Choose one release
-
-From [OmegaPI Releases](https://github.com/ELGLabs/OmegaPI/releases), download these files **from one tag** into a fresh directory. Use the same tag for the checkout. The combined downloads start with v0.2.0.
-
-| File | Purpose |
-| --- | --- |
-| `OmegaPI-persistent.img.zip` or `OmegaPI-ram.img.zip` | One complete microSD image. Persistent keeps packages and files. RAM discards changes at reboot. |
-| `OmegaPI-uboot.zip` | Experimental SPI bootloader, RAM-only reader, source, licenses and matching metadata |
-| `OmegaPI-boot-kit.zip` | Kernel, root filesystem, transfer tools and manifests for serial boot |
-| `SHA256SUMS` and `IMAGES.sha256` | SHA-256 checks for downloads and extracted disk images |
-
-Example for macOS or Linux with a persistent card. Run this in the download directory. If you choose the RAM image, change `mode=persistent` to `mode=ram`. Stop on any error or checksum mismatch.
-
-```sh
-set -eu
-mode=persistent
-for file in OmegaPI-uboot.zip OmegaPI-boot-kit.zip "OmegaPI-$mode.img.zip" IMAGES.sha256; do
-    awk -v f="$file" '$2 == f {print}' SHA256SUMS | shasum -a 256 -c -
-done
-unzip "OmegaPI-$mode.img.zip"
-awk -v f="OmegaPI-$mode.img" '$2 == f {print}' IMAGES.sha256 | shasum -a 256 -c -
-unzip OmegaPI-uboot.zip -d uboot
-(cd uboot && shasum -a 256 -c SHA256SUMS)
-cmp IMAGES.sha256 uboot/IMAGES.sha256
-git clone --depth 1 --branch v0.2.0 https://github.com/ELGLabs/OmegaPI.git
-unzip OmegaPI-boot-kit.zip -d OmegaPI/out
-cd OmegaPI
-./scripts/verify-local.sh
-python3 scripts/uboot_bundle.py ../OmegaPI-uboot.zip out ../uboot
-```
-
-The last check verifies the bootloader source revision, boot set ID, kernel length and CRC against your kit. The bootloader checks those three pairing values at boot. Keep the internal versioned files on the card unchanged. Checksums help detect corruption. Only use files from a trusted source.
+> [!IMPORTANT]
+> **Already using the v0.1.0 bootloader?** Unzip the [v0.1.0 card image](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/OmegaPI-persistent.img.zip) and [skip to step 2](#2-write-the-card). With a v0.2.0 card, that bootloader falls back to OpenWrt.
 
 ## Prepare the card
 
-1. Back up the card. Keep the original OpenWrt extroot card separate. Use a spare microSDHC or microSDXC card of at least 4 GB.
-2. In [balenaEtcher](https://etcher.balena.io/) select the extracted `.img`, check the target card and flash it. **This erases the entire card.** Wait for verification before ejecting. Decline any macOS prompt to initialize the ext4 volume.
-3. Power the board off before inserting the card. Connect a 3.3 V USB–UART adapter to UART0 with TX and RX crossed and a common ground. Leave adapter VCC disconnected. Power the board separately. Use **115200 8N1** with flow control off.
-4. If you already have the matching SD-first loader, skip to [first boot](#first-boot). Otherwise test the card through the stock menu first.
+### 1. Download Debian
 
-The SD image contains no SPI bootloader. Partition 1 is the read-only boot volume. Persistent images also have a 1.5 GiB ext4 root on partition 2. Extra capacity is unallocated. See [storage options](https://github.com/ELGLabs/OmegaPI/blob/main/docs/persistent-root.md) for custom sizing.
+These steps use [v0.2.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.2.0). For another release, use its files and tag throughout. Choose **one** image and unzip it.
+
+- [OmegaPI-persistent.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.2.0/OmegaPI-persistent.img.zip) — **Recommended.** Saves files and packages.
+- [OmegaPI-ram.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.2.0/OmegaPI-ram.img.zip) — Temporary. Changes disappear at restart.
+
+<details>
+<summary>Check the extracted image before writing it</summary>
+
+Save [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.2.0/SHA256SUMS) and [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.2.0/IMAGES.sha256) beside the `.img` in Downloads. On your Mac, run these commands.
+
+```sh
+cd ~/Downloads
+grep '  IMAGES[.]sha256$' SHA256SUMS | shasum -a 256 -c -
+shasum -a 256 --ignore-missing -c IMAGES.sha256
+```
+
+Look for `OK` beside both `IMAGES.sha256` and your chosen `.img`. Stop on any error.
+
+</details>
+
+### 2. Write the card
+
+1. Set the original OpenWrt card aside. Insert the spare card in your computer.
+2. Open [balenaEtcher](https://etcher.balena.io/) → **Flash from file** → choose the extracted `.img`.
+3. Click **Select target**. Check the card's name and capacity. **The next step erases this drive.**
+4. Click **Flash!** and wait for validation. If macOS asks to initialize the card, click **Ignore**.
+5. Eject the card and insert it into the **powered-off** Omega.
+
+### 3. Open the serial console
+
+Use UART0 on your dock. If you have a separate USB serial adapter such as a CH340, set it to **3.3 V logic** and connect these three wires.
+
+```text
+USB adapter          Omega
+TX  ───────────────▶ RX0
+RX  ◀─────────────── TX0
+GND ──────────────── GND
+```
+
+Leave the adapter’s VCC pin disconnected. Power the Omega separately.
+
+In **Terminal 1** on your Mac, run `ls /dev/cu.*` before and after plugging in the adapter. Replace `/dev/cu.usbserial-XXXX` with the new port in every command.
+
+```sh
+screen /dev/cu.usbserial-XXXX 115200
+```
+
+Leave Screen open (115200, 8N1, flow control off). A blank window is normal while the board is off.
+
+**Already installed OmegaPI U-Boot from this release?** [Go to first boot](#first-boot). Otherwise leave the board off.
 
 ## Try Debian over UART
 
-This macOS path uses the original bootloader and the bundled `sd-read.bin` in RAM. It leaves the SPI bootloader unchanged. You can stop here if you have only UART.
+Start Debian once without changing U-Boot or OpenWrt. No Ethernet needed.
 
-1. In the checkout from above, run `mkdir -p build && cp ../uboot/sd-read.bin build/`. Do not put `OmegaPI-uboot.bin` there.
-2. With the board off and the programmed SD inserted, connect the USB–UART adapter and run `ls /dev/cu.*`. Substitute the actual device in `screen /dev/cu.usbserial-XXXX 115200`. Use a single Screen session with the adapter in window 0.
-3. From another terminal in the same checkout, start the watcher. Leave the serial keyboard idle.
+### 1. Set up your Mac once
+
+Save [OmegaPI-boot-kit.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.2.0/OmegaPI-boot-kit.zip) and [OmegaPI-uboot.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.2.0/OmegaPI-uboot.zip) in **Downloads**. Keep both files zipped.
+
+Open **Terminal 2** on your Mac. Run this once with Git and Python 3 installed. Git creates `Downloads/OmegaPI`. Stop on any error.
 
 ```sh
+cd ~/Downloads
+git clone https://github.com/ELGLabs/OmegaPI.git
+cd OmegaPI
+git checkout -q v0.2.0
+unzip -q ../OmegaPI-boot-kit.zip -d out
+unzip -q ../OmegaPI-uboot.zip -d uboot
+./scripts/verify-local.sh
+python3 scripts/uboot_bundle.py ../OmegaPI-uboot.zip out uboot
+mkdir -p build
+cp uboot/sd-read.bin build/
+```
+
+For v0.2.0, look for `All local checks passed` and `Verified 173196 bytes of U-Boot`. Nothing has been written to the board.
+
+### 2. Start Debian
+
+In **Terminal 2**, replace `/dev/cu.usbserial-XXXX` with the port from Terminal 1.
+
+```sh
+cd ~/Downloads/OmegaPI
 export OMEGA_PORT=/dev/cu.usbserial-XXXX
 ./scripts/screen-port.sh ram_boot watch --sd
-tail -f build/board-boot.log
+tail -n 3 -F build/board-boot.log
 ```
 
-4. Hold SW_RST while applying board power. Release as soon as the menu appears, typically within 2–3 seconds. **Holding reset while OpenWrt is running can erase its configuration.** The watcher chooses the command line and temporarily owns UART. Screen shows status during this step. The filtered console is saved in `build/serial-*.log`.
-5. Look for `Read the kernel from SD` and `DEBIAN-BOOT-OK`, then use Screen. The helper can fall back to uploading the kernel over UART, which takes several minutes. Such a transfer does not establish that U-Boot could read the SD card. Resolve any SD error before considering an SPI update.
+1. Wait for a new `Listening for physical SW_RST boot menu` line.
+2. Hold **SW_RST** (or **WPS_RST**) and power on. Release it at the menu, usually after 2–3 seconds. **Holding Reset while OpenWrt runs can erase your settings.**
+3. The helper selects **1** for you. Do not type. Watch Terminal 2 for `Read the kernel from SD`, then `DEBIAN-BOOT-OK`.
+4. Press **Ctrl+C in Terminal 2** to stop watching the log. Return to **Terminal 1**.
 
-See [serial boot details](https://github.com/ELGLabs/OmegaPI/blob/main/docs/boot.md) for an existing OpenWrt extroot, an idle U-Boot prompt or the full UART transfer. A one-time boot must be repeated after a power cycle.
-
-## Install the matched U-Boot
-
-**Optional and experimental.** A failed SPI update can disable the UART menu and Web Recovery. A USB–UART adapter cannot restore a damaged bootloader on its own. The published bootloader is for the 128 MiB DDR2, 32 MiB SPI NOR profile only. Never flash a RAM diagnostic, a ZIP, an SD image or a Linux uImage as U-Boot.
-
-Before proceeding, record the original model, RAM size, flash size and partition layout from the stock serial console. On OpenWrt use `cat /tmp/sysinfo/model` and `cat /proc/mtd`. Confirm the boot partition starts at zero and is exactly `00030000` bytes. Check the board's actual flash layout and Web Recovery size limit. Stop on any mismatch, including a 128 KiB upload limit.
-
-Have a tested 3.3 V external SPI recovery method and a verified full backup of **this board**. Use the programmer's read mode to read the entire 32 MiB flash twice according to its wiring and power instructions. Compare the two files and store a private copy off the device.
-
-```sh
-test "$(wc -c < spi-first.bin)" -eq 33554432
-cmp spi-first.bin spi-second.bin
-shasum -a 256 spi-first.bin
-test "$(wc -c < ../uboot/OmegaPI-uboot.bin)" -eq 196608
-```
-
-Stop if any check fails. The image covers only offsets `0x00000` through `0x2ffff`. It has erased-value padding after the monitor code. The environment, factory calibration and OpenWrt start at `0x30000`, `0x40000` and `0x50000` on this layout. Keep the backup private. Disconnect the programmer before normal operation.
-
-### Onion Web Recovery
-
-Follow [Onion's bootloader update procedure](https://documentation.onioniot.com/omega2-legacy/Doing-Stuff/Advanced/Bootloader-Flashing-Web-Recovery/) with the verified OmegaPI image. Web Recovery requires wired Ethernet and UART0. The procedure below is based on the vendor interface. The release tests emulate boot and do not perform a physical Web Recovery update.
-
-1. Shut down cleanly, wait for `System halted` and switch off the board. Connect Ethernet directly to the computer. Configure the computer's wired interface as `192.168.8.100/24`. Keep the matching SD card in place.
-2. Open UART0, hold SW_RST while powering on, release at the menu and choose **Start Web recovery mode** (usually `0`). Use the address printed by U-Boot, normally `http://192.168.8.8/`.
-3. Select **uBoot Update** at the bottom of the page. Confirm the page explicitly identifies the bootloader. If it only offers Firmware Update or ART Update, stop.
-4. Select only the extracted `uboot/OmegaPI-uboot.bin` from the verified set. Click **Update!** once. Keep power stable and leave the console alone until the board restarts. Restore the computer's Ethernet settings afterward.
+Next time, [open Screen](#3-open-the-serial-console) and repeat [Start Debian](#2-start-debian).
 
 ## First boot
 
-Apply power with SW_RST released. With the matched loader, no Mac command is needed. Expect `OmegaPI: booting Debian from SD`, a successful kernel checksum, Linux and then Debian. For the UART trial, the RAM loader starts the kernel instead.
+If you used the UART helper, go straight to login. For automatic boot, turn on the Omega with Reset released and look for `OmegaPI: booting Debian from SD`.
 
-- **Persistent** prompts for a new root password on UART0. Enter it twice and log in as `root`. The terminal hides typed characters.
-- **RAM** opens a local root shell without a password on first use. Keep physical access restricted. Changes are lost on reboot.
+- **Persistent card** — On first use, enter a new root password twice. Nothing appears while you type. At `omegapi login:`, enter `root` and that password.
+- **RAM card** — You get a local root shell without a password. Keep the console private.
+
+In **Terminal 1**, at the `root@omegapi` prompt, run these commands.
 
 ```sh
 cat /etc/debian_version
-uname -r
-readlink /proc/1/exe
 cat /run/omega-origin
-df -h /
 omega status
-omega-selftest
 ```
 
-Expect Debian 12, Linux 7.4 and `/usr/sbin/init` as PID 1. Check for `Debian ext4 persistent root` before saving files. If you see `tmpfs upper`, you are using the temporary root. Wi-Fi and Ethernet start unconfigured. See [network and expansion hardware](https://github.com/ELGLabs/OmegaPI/blob/main/docs/peripherals.md).
+Expect Debian `12.x`. With `Debian ext4 persistent root`, changes are saved. With `tmpfs upper`, they vanish on reboot. Next, [set up Wi-Fi or use GPIO](https://github.com/ELGLabs/OmegaPI/blob/main/docs/peripherals.md).
 
-## Recovery and updates
+**Only have UART? You’re done.** [Having trouble?](#troubleshooting)
 
-- **OpenWrt starts instead.** Check the serial log for `using stock SPI`. Confirm the card and bootloader have the same `monitor-pair.h` and recheck the card download. The same Debian version alone is insufficient.
-- **Linux starts but cannot mount the root.** The U-Boot fallback ends when control reaches Linux. Check the matching SquashFS and the card before retrying.
-- **Return to stock firmware.** Shut down with `sync && /usr/sbin/shutdown -h -H now`. After `System halted`, power off and put the original OpenWrt card back. At power-on, hold SW_RST only until the menu appears and select **Boot Omega2** with Enter. This selects the SPI system for that boot. Preserve its extroot card.
-- **No bootloader output after an update.** Check power, UART wiring and settings. If SPI recovery is needed, use the verified backup from the same board and the external programmer. Avoid blind writes.
-- **New release.** Keep the old card and backup. Test the new combination from RAM first. A pinned loader rejects an unrelated kernel even when the filenames look familiar.
+<a name="install-the-matched-u-boot"></a>
+
+## Install U-Boot with Web Recovery
+
+This optional step makes Debian start without a computer. It replaces the bootloader in internal flash.
+
+> [!WARNING]
+> A failed flash can disable the serial menu and Web Recovery. A CH340 alone cannot repair it. Proceed only with **wired Ethernet**, a **verified flash backup** and a **working 3.3 V SPI programmer**. We tested v0.2.0 in emulation only.
+
+### 1. Check before you flash
+
+1. Check the [UART log](#2-start-debian) for **both** `Read the kernel from SD` and `DEBIAN-BOOT-OK`. If either is missing, stop.
+2. In Debian, run `sync && /usr/sbin/shutdown -h -H now`. Wait for `System halted` and switch off the board.
+3. Confirm that the boot partition and the installed Web Recovery both support **192 KiB**. Stop if the limit is 128 KiB or unknown.
+
+<details>
+<summary>Check the flash layout and make a backup</summary>
+
+If you need to check the model or partitions, boot OpenWrt with the original card and run these commands on the board.
+
+```sh
+cat /tmp/sysinfo/model
+cat /proc/mtd
+```
+
+Look for `mtd0: 00030000` (192 KiB) and confirm the boot partition starts at offset zero. Check the upload limit for your **installed** bootloader separately. [Some versions only accept 128 KiB](https://github.com/ELGLabs/omega2-bootloader/blob/0ee7d63797a7425095e9e56672ea9ce8f3a7fb8e/README.md#L137-L141). Shut down OpenWrt with `sync && halt`, wait for `System halted` and remove board power.
+
+Follow your programmer's instructions to read this board's entire 32 MiB flash twice. Save both files privately. On your computer, in the folder containing them, run these commands.
+
+```sh
+wc -c spi-first.bin spi-second.bin
+cmp spi-first.bin spi-second.bin && echo "Backups match"
+```
+
+Each file must be **33554432** bytes and you must see `Backups match`. Save a copy off the board. Disconnect the programmer before powering the Omega normally.
+
+</details>
+
+In **Terminal 2**, verify the bootloader you extracted during the trial.
+
+```sh
+cd ~/Downloads/OmegaPI/uboot
+shasum -a 256 -c SHA256SUMS
+wc -c OmegaPI-uboot.bin
+```
+
+Every file must say `OK`. The file must be **196608** bytes (192 KiB) including padding. Never upload `sd-read.bin`, a ZIP or a card image.
+
+### 2. Connect Ethernet
+
+With the Omega off, insert the Debian card and keep UART connected. Connect an Ethernet cable directly to your computer. Use the Ethernet Expansion on an Omega2+ dock or the Ethernet port on the Omega2S Development Kit.
+
+On a Mac, go to **System Settings → Network → Ethernet → Details → TCP/IP**. Note your current settings, then set **Configure IPv4** to **Manually**.
+
+| Field | Enter on your computer |
+| --- | --- |
+| IP address | `192.168.8.100` |
+| Subnet mask | `255.255.255.0` |
+| Router | Leave blank |
+
+Click **OK**. The Omega will use `192.168.8.8`.
+
+### 3. Start Web Recovery
+
+Keep Screen open in Terminal 1. **Leave the UART helper stopped** so you can choose the menu option.
+
+1. Hold **SW_RST** (labelled **WPS_RST** on the Omega2S Development Kit) and turn the Omega on.
+2. Release the button as soon as this menu appears.
+
+```text
+[ Enter ]: Boot Omega2.
+[ 0 ]: Start Web recovery mode.
+[ 1 ]: Start command line mode.
+[ 2 ]: Flash firmware from USB storage.
+```
+
+Press **0** in Terminal 1 during the countdown (40 seconds on our board). Wait for these lines.
+
+```text
+HTTP server starting at 192.168.8.8 ...
+HTTP server is up and running.
+```
+
+### 4. Click uBoot Update
+
+Open **`http://192.168.8.8/`** in your browser. If the console printed a different address, use that address.
+
+On the **Firmware Update** page, leave the form empty. Click **uBoot Update** at the bottom, circled below. Avoid **ART Update**.
+
+<img src="https://raw.githubusercontent.com/ELGLabs/OmegaPI/main/docs/images/web-recovery.png" width="490" alt="Firmware Update page with the uBoot Update link highlighted below the warning box">
+
+### 5. Flash U-Boot
+
+Check that the heading now says **uBoot Update**. If you cannot see this page, stop.
+
+Click **Choose File** and select **Downloads → OmegaPI → uboot → OmegaPI-uboot.bin**. Confirm the filename beside the button.
+
+<img src="https://raw.githubusercontent.com/ELGLabs/OmegaPI/main/docs/images/uboot-update.png" width="490" alt="uBoot Update page showing OmegaPI-uboot.bin selected and the green Update! button">
+
+Click **Update!** once. **Keep power connected.** Even after the browser confirms the upload, the Omega is still writing. Watch for `U-BOOT UPGRADING` in Terminal 1. Leave Reset released and let the board restart by itself.
+
+After the automatic restart, restore your computer's Ethernet settings and [log in to Debian](#first-boot).
+
+Based on [Onion’s Web Recovery guide](https://docs.onion.io/omega2-docs/Web-Recovery-flash-bootloader.html). Screenshots show [Onion’s recovery pages](https://github.com/ELGLabs/omega2-bootloader/tree/0ee7d63797a7425095e9e56672ea9ce8f3a7fb8e/httpd/vendors/onion) rendered locally with the OmegaPI filename.
+
+## Troubleshooting
+
+- **No serial output?** Open Screen before power-on. Check the port, baud rate, common ground and crossed TX/RX wires.
+- **OpenWrt started?** Stock U-Boot needs the UART helper. With OmegaPI U-Boot, `using stock SPI` means it could not load Debian from the card. Check the card and [compare release versions](https://github.com/ELGLabs/OmegaPI/blob/main/docs/boot.md#check-the-bootloader-pairing).
+- **Can't open Web Recovery?** Check for `HTTP server is up and running.` on UART. Check the Ethernet cable and enter `http://192.168.8.8/` in the address bar. The IP ending in `.100` belongs to your computer.
+- **Want OpenWrt back?** Shut down Debian with `sync && /usr/sbin/shutdown -h -H now`. Wait for `System halted`, power off and put the original card back. Hold Reset at power-on, release at the menu and press **Enter** to boot OpenWrt once.
+- **No menu after flashing?** Check power and UART first. If the bootloader is damaged, restore your own backup with the external programmer.

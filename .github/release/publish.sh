@@ -52,7 +52,7 @@ else
     test "$(cut -c1-16 images/rootfs.sha256)" = "$id"
     (cd images && zip -q0 "../assets/$prefix-boot-kit.zip" *)
     (cd sources && zip -q0 "../assets/$prefix-sources.zip" *)
-    note='Actions built the kernel, Debian root and microSD images together. This build has its own bootloader pairing. Check monitor-pair.h before replacing an existing card.'
+    note='Use the bootloader and card from this release together. A bootloader from another release can start OpenWrt instead.'
 fi
 python3 scripts/uboot_bundle.py assets/OmegaPI-uboot.zip images cards
 (
@@ -63,21 +63,22 @@ python3 scripts/uboot_bundle.py assets/OmegaPI-uboot.zip images cards
 )
 docs_ref=$tag
 if [[ "$tag" == v0.1.0 ]]; then docs_ref=main; fi
+guide="https://github.com/$GH_REPO/blob/$docs_ref/docs/install.md"
+download="https://github.com/$GH_REPO/releases/download/$tag"
 cat >release-notes.md <<EOF
-Debian 12 Bookworm mipsel with Linux 7.4 for the 128 MiB MT7688 Omega2S+ / Omega2+.
+Debian 12 Bookworm with Linux 7.4 for the **Omega2+ and Omega2S+** (128 MiB RAM, 32 MiB flash).
 
-### Quick start
+### [Install Debian on your Omega]($guide)
 
-Read the [installation guide](https://github.com/$GH_REPO/blob/$docs_ref/docs/install.md) first. The [OmegaPI-uboot.zip](https://github.com/$GH_REPO/releases/download/$tag/OmegaPI-uboot.zip) bundle contains the matching experimental 192 KiB bootloader, RAM diagnostic and source. A failed SPI update can disable recovery. With UART alone, use the RAM diagnostic.
+1. [Write the card]($guide#prepare-the-card). Use [Persistent]($download/$prefix-persistent.img.zip) to save your files or [RAM]($download/$prefix-ram.img.zip) for a temporary session. Writing the image **erases the card**.
+2. [Try Debian over UART]($guide#try-debian-over-uart). Download the [boot kit]($download/$prefix-boot-kit.zip) and [U-Boot ZIP]($download/$prefix-uboot.zip). This test leaves the installed bootloader alone.
+3. [Log in]($guide#first-boot) over UART0 at 115200 8N1. Persistent asks for a root password on first boot. RAM opens a local root shell without a password.
 
-1. Download **[$prefix-persistent.img.zip](https://github.com/$GH_REPO/releases/download/$tag/$prefix-persistent.img.zip)** for a writable 1.5 GiB Debian partition. Choose **[$prefix-ram.img.zip](https://github.com/$GH_REPO/releases/download/$tag/$prefix-ram.img.zip)** for a temporary 40 MiB overlay. Extract the ZIP.
-2. Write the extracted .img to a spare microSDHC or microSDXC card of at least 4 GB with [balenaEtcher](https://etcher.balena.io/). **This erases the card.** Keep any OpenWrt extroot card separate.
-3. Use the matching SD-first U-Boot and power on with SW_RST released. For stock U-Boot, use the boot kit and the [one-time boot instructions](https://github.com/$GH_REPO/blob/$docs_ref/docs/install.md#try-debian-over-uart).
-4. Open UART0 at 115200 8N1. Persistent mode asks you to set a root password at first boot. RAM mode gives the first local console a root shell without a password.
+**Want Debian to start automatically?** Follow the [illustrated Web Recovery steps]($guide#install-u-boot-with-web-recovery) after testing the card. Flashing U-Boot is experimental. It requires wired Ethernet and can disable recovery if interrupted.
 
 $note
 
-The SD images contain no bootloader. A pinned bootloader requires the same ID, kernel length and CRC. Use **SHA256SUMS** for downloads and **IMAGES.sha256** for extracted cards. The sources ZIP contains matching Debian sources, Linux and the build recipes. See [the README](https://github.com/$GH_REPO/blob/$docs_ref/README.md) for details.
+Use **SHA256SUMS** to check downloads and **IMAGES.sha256** to check extracted cards. [Debian, kernel and project sources]($download/$prefix-sources.zip) are separate. The U-Boot ZIP includes its own source.
 EOF
 if gh release view "$tag" --json isDraft >draft.json 2>/dev/null; then
     test "$(jq -r .isDraft draft.json)" = true
