@@ -1,0 +1,105 @@
+name: Release microSD images
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: releases-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # New releases build their own Debian root, kernel, SD images and sources.
+  fresh:
+    if: github.event_name == 'push' && github.ref != 'refs/tags/v0.1.0'
+    uses: ./.github/workflows/rootfs.yml
+
+  # Only v0.1.0 reuses the exact kernel and root installed on the test unit.
+  # Manual runs on main exercise the same path without publishing anything.
+  paired:
+    if: |
+      github.repository == 'ELGLabs/OmegaPI' &&
+      (github.ref == 'refs/tags/v0.1.0' ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    name: Build and test the hardware-paired cards
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # GitHub only lists unpublished releases to users with push access.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download the fixed boot kit and corresponding sources
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir inputs
+          gh release download v0.1.0 -R "$GITHUB_REPOSITORY" -D inputs \
+            -p 'OmegaPI-bbdfc2e558a56b07-boot-kit.zip' \
+            -p 'OmegaPI-bbdfc2e558a56b07-sources.zip'
+          (cd inputs && sha256sum -c ../.github/release/v0.1.0.sha256)
+      - name: Check out the tested SD reader
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ELGLabs/omega2-bootloader
+          ref: 3b6c8eba3c202629ae074d63175fbaed79a88507
+          path: reader
+          persist-credentials: false
+      - name: Assemble both images, boot in QEMU and check both U-Boot paths
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends qemu-system-mips e2fsprogs zip unzip
+          bash .github/release/paired.sh
+      - name: Show early boot diagnostics
+        if: failure()
+        run: |
+          for file in build/rebuild.*/build/disk-sd-*.log; do
+            if [[ -f "$file" ]]; then tail -n 40 "$file" | tr -d '\000\r'; fi
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: omegapi-cards-${{ github.sha }}
+          path: dist/cards/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Verify and publish release assets
+    if: |
+      always() && !cancelled() && github.event_name == 'push' &&
+      ((needs.fresh.result == 'success' && needs.paired.result == 'skipped') ||
+       (needs.paired.result == 'success' && needs.fresh.result == 'skipped'))
+    needs: [fresh, paired]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: omegapi-cards-${{ github.sha }}
+          path: cards
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.fresh.result == 'success'
+        with:
+          name: omegapi-bookworm-mipsel-${{ github.sha }}
+          path: images
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.fresh.result == 'success'
+        with:
+          name: omegapi-sources-${{ github.sha }}
+          path: sources
+      - name: Publish only after checking GitHub's SHA-256 digests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/release/publish.sh

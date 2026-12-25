@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Validate the exact asset list and GitHub's upload digests before publication."""
+
+import hashlib
+import json
+import re
+import sys
+from pathlib import Path
+
+
+def verify(release, manifest):
+    if not release["isDraft"]:
+        raise ValueError("Release must still be a draft")
+    expected = {"SHA256SUMS": hashlib.sha256(manifest).hexdigest()}
+    for row in manifest.decode().splitlines():
+        match = re.fullmatch(r"([a-f0-9]{64})  ([A-Za-z0-9][A-Za-z0-9._-]*)", row)
+        if not match or match[2] in expected:
+            raise ValueError("Malformed or duplicate release asset")
+        expected[match[2]] = match[1]
+    found = {asset["name"]: asset["digest"] for asset in release["assets"]}
+    if (len(found) != len(release["assets"]) or
+            found != {k: "sha256:" + v for k, v in expected.items()}):
+        raise ValueError("Missing, unexpected or damaged release asset")
+    print(f"GitHub verified all {len(expected)} release assets")
+
+
+if __name__ == "__main__":
+    verify(json.loads(Path(sys.argv[1]).read_text()), Path(sys.argv[2]).read_bytes())

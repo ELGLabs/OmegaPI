@@ -3,14 +3,28 @@
 [![Build Debian 12 rootfs](https://github.com/ELGLabs/OmegaPI/actions/workflows/rootfs.yml/badge.svg)](https://github.com/ELGLabs/OmegaPI/actions/workflows/rootfs.yml)
 [![License GPL-2.0-only](https://img.shields.io/badge/license-GPL--2.0--only-blue.svg)](LICENSE)
 
-Boot Debian 12 Bookworm on an Onion Omega2S-series board with Linux 7.4 and a read-only root filesystem on microSD. The original Onion U-Boot supports a [one-time serial boot](docs/boot.md). A board with the [SD-first U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) installed can start Debian directly from the matching card on power-up.
+Run Debian 12 Bookworm mipsel and Linux 7.4 on an Onion Omega2S+ or Omega2+ with **128 MiB RAM and 32 MiB SPI NOR**. The 64 MiB models are unsupported.
 
-The hardware test reached a Debian root shell on an MT7688 module with **128 MiB RAM and 32 MiB SPI NOR**. The stock firmware and Linux device tree identify this configuration as `Onion Omega2+`. The builds here assume 128 MiB. Do not use them on a 64 MiB module.
+## Quick start
+
+**Check your bootloader first.** The [SD-first U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) starts Debian directly. Stock Onion U-Boot needs the [one-time serial procedure](docs/boot.md) and matching boot kit. Writing the card leaves the installed bootloader unchanged.
+
+| [v0.1.0 downloads](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) | First boot | Changes after reboot |
+| --- | --- | --- |
+| **[Persistent SD image](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/OmegaPI-bbdfc2e558a56b07-persistent.img.zip)** | Set a root password over UART, then log in as `root` | Saved to a 1.5 GiB ext4 partition |
+| [RAM trial image](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/OmegaPI-bbdfc2e558a56b07-ram.img.zip) | First UART session opens a root shell without a password | Discarded with the 40 MiB RAM overlay |
+
+1. Download one ZIP and extract its `.img`. Use [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/SHA256SUMS) for downloads or [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/IMAGES.sha256) for extracted images.
+2. Write the image to a **spare microSDHC or microSDXC card of at least 4 GB** using [balenaEtcher](https://etcher.balena.io/). Check the target before flashing. **This erases the card.** Keep the OpenWrt extroot card separate. Decline any prompt to initialize the ext4 card on macOS.
+3. With the board powered off, insert the card. Open UART0 at **115200 8N1**. With compatible SD-first U-Boot, apply power with SW_RST released. The [tested board](docs/board-results.md#automatic-boot-from-power-on) reached the RAM shell in about 49 seconds.
+4. Run `cat /run/omega-origin` and `df -h /`. Persistent mode reports `Debian ext4 persistent root`. If you see `tmpfs upper`, save your work elsewhere before restarting.
+
+The [v0.1.0 boot kit](https://github.com/ELGLabs/OmegaPI/releases/download/v0.1.0/OmegaPI-bbdfc2e558a56b07-boot-kit.zip) matches boot set `bbdfc2e558a56b07` and kernel CRC32 `a5be437c`. A pinned bootloader also checks the kernel length (4,073,785 bytes). Check `monitor-pair.h` on [other releases](https://github.com/ELGLabs/OmegaPI/releases) before changing cards. A fresh build can have a different ID or CRC.
 
 > [!WARNING]
 > This is a lab image. With the default SquashFS root, the first local UART session opens a root shell without a password, including after an automatic boot. Keep physical access restricted. The root account starts locked for normal logins. Onboard Wi-Fi and Ethernet start unconfigured. No SSH server or open access point runs by default. Changes to the 40 MiB RAM overlay disappear on reboot.
 
-For an installation that keeps packages and files across restarts, use the [optional writable ext4 root](docs/persistent-root.md) on a separate USB partition or SD partition 2. It prompts for a root password at first boot. You can [save a Wi-Fi profile](docs/peripherals.md#remember-a-connection-on-a-writable-installation) for automatic startup. The original OpenWrt partition remains a read-only carrier under Debian.
+The persistent image leaves extra card capacity unallocated. For a custom partition size or a USB root, see [writable ext4 root](docs/persistent-root.md). You can [save a Wi-Fi profile](docs/peripherals.md#remember-a-connection-on-a-writable-installation) for automatic startup.
 
 ## Use the board
 
@@ -25,7 +39,7 @@ omega wifi status
 
 The [experimental U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) adds an SD-first boot path. You can [try its SD reader from RAM](docs/boot.md#optional-sd-kernel) on the stock monitor. This repository never installs a bootloader.
 
-## Get a build
+## Get a development build
 
 1. Open [Build Debian 12 rootfs](https://github.com/ELGLabs/OmegaPI/actions/workflows/rootfs.yml). Choose a successful `main` run, or use **Run workflow** if you have write access.
 2. Download `omegapi-bookworm-mipsel-<commit>`. Open the matching source revision in a fresh directory, then extract the artifact contents into `out/` at the repository root.
@@ -42,7 +56,7 @@ The [experimental U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) add
 | `packages.tsv`, `source-packages.tsv` | Installed packages and their exact source versions |
 | `SHA256SUMS`, `rootfs.sha256`, `REVISION` | Integrity checks and source commit |
 
-The second artifact, `omegapi-sources-<commit>`, contains the project's source, the Linux source tarball and matching Debian source archives. Both artifacts are retained for 14 days, subject to GitHub policy. Download both if you plan to redistribute a build.
+The `omegapi-cards-<commit>` artifact contains both ready-to-write image ZIPs. The `omegapi-sources-<commit>` artifact contains the project's source, Linux and matching Debian source archives. Actions artifacts have a 14-day retention period. Tagged [releases](https://github.com/ELGLabs/OmegaPI/releases) include the cards, boot kit, corresponding sources and checksums. See [how releases are built](docs/build.md#microsd-images-and-releases).
 
 ## Build locally
 

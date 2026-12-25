@@ -34,3 +34,25 @@ Use `./scripts/rebuild.sh all` for a clean build. Logs stay in the generated dir
 The rootfs build tracks the signed Bookworm main archive. Exact package versions are recorded in each run. Timestamps, build IDs and package updates can change hashes between runs. Keep the kernel and root image paired. Do not overwrite a tested root image with an unrelated CI artifact.
 
 For local validation use `./scripts/verify-local.sh` after extracting a binary artifact into `out/`. The serial tests run against simulated transcripts and do not send data to a device. The optional upstream compatibility check and UART fallback simulation require the additional source and emulator build trees described by their respective scripts.
+
+## MicroSD images and releases
+
+A normal build creates a pair of whole-card ZIPs under the `omegapi-cards-<commit>` Actions artifact. Each archive contains one raw MBR disk image. Partition 1 starts at 4 MiB and holds 128 MiB of ext4 data. It contains the same kernel under `omega.uimg` and `omega-<id>.uimg`, plus the matching SquashFS. The persistent image also includes a UUID selector and a second ext4 partition of 1536 MiB. It leaves the rest of the card unallocated. Never overwrite an existing OpenWrt extroot card with these images.
+
+To assemble the same layouts locally, put one verified boot kit in `out/` in a clean checkout. Run the following commands with Docker running. These scripts create regular files under `build/` and do not access a physical card.
+
+```sh
+docker build -t omegapi-bookworm:local - <Dockerfile
+docker build -t omegapi-linux:local - <Dockerfile.kernel
+docker run --rm --network none -v "$PWD:/work" \
+  -e DISK_OWNER="$(id -u):$(id -g)" omegapi-linux:local bash scripts/make-cards.sh
+ls -lh build/cards/
+```
+
+The builder checks the uImage and root pairing, the selector UUID and the Debian marker. It runs `e2fsck`, reads the boot files back with `debugfs` and compares both partitions with their source files. The Actions tests then boot temporary copies on MIPS Malta with the same initramfs logic and the guest disk names substituted for the SD device names. Persistent mode must prompt for a password and retain a file across two boots. Test credentials only exist on temporary copies.
+
+### For maintainers
+
+Push a signed annotated version tag such as `v0.2.0` on a reviewed commit to start [Release microSD images](../.github/workflows/release.yml). For new versions the workflow calls the complete Debian build, downloads that run's artifacts and checks their revisions and hashes. It stages a draft, compares the GitHub asset digests with the SHA-256 manifest and publishes only when they match. A manual run on `main` checks the original hardware pair without publishing. Ordinary branch pushes do not create releases.
+
+The first release, `v0.1.0`, preserves boot set `bbdfc2e558a56b07` for boards already pinned to that kernel. Rebuilding from a moving mirror would change the pair. Actions takes the archived boot kit and matching sources from revision [1005158](https://github.com/ELGLabs/OmegaPI/tree/1005158), verifies the [two input hashes](../.github/release/v0.1.0.sha256), builds both whole-card images, boots them in QEMU and runs the [U-Boot filesystem reader](https://github.com/ELGLabs/omega2-bootloader/tree/3b6c8eb) against each. The compatible monitor checks the root ID, kernel length and CRC32 recorded in `monitor-pair.h`. New releases can require a new pairing even if the Debian version stays the same.
