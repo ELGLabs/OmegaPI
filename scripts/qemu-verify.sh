@@ -33,3 +33,8 @@ exec /early-init
 INIT
 chmod +x init early-init
 find . -print0 | cpio --null -o --format=newc --quiet | gzip -1 >/work/build/test-initrd.gz
+# For a whole-card test, Malta sees both partitions on one IDE disk.
+sed -e 's|/dev/mmcblk0p1|/dev/sda1|' -e '1i#define SD_ROOT "/dev/sda2"' \
+    /work/src/init.c >"$t/card.c"
+bash /work/scripts/nolibc.sh "$t/ramfs/early-init" "$t/card.c"
+find . -print0 | cpio --null -o --format=newc --quiet | gzip -1 >/work/build/card-initrd.gz

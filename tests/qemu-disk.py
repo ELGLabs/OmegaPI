@@ -8,6 +8,7 @@ import secrets
 import select
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -40,7 +41,7 @@ def carrier(temp, selector):
     return target
 
 
-def boot(card, writable, attempt, key):
+def boot(card, writable, attempt, key, *, whole_card=False):
     cmd = [
         "qemu-system-mipsel",
         "-M",
@@ -62,14 +63,17 @@ def boot(card, writable, attempt, key):
         "-kernel",
         "build/vmlinux-malta",
         "-initrd",
-        "build/radio-initrd.gz",
+        "build/card-initrd.gz" if whole_card else "build/radio-initrd.gz",
         "-append",
         "console=ttyS0,115200n8 panic=5 rdinit=/init",
-        "-drive",
-        f"file={card},format=raw,if=ide,index=0,snapshot=on",
-        "-drive",
-        f"file={writable},format=raw,if=ide,index=1",
     ]
+    if whole_card:
+        cmd += ["-drive", f"file={card},format=raw,if=ide,index=0"]
+    else:
+        cmd += [
+            "-drive", f"file={card},format=raw,if=ide,index=0,snapshot=on",
+            "-drive", f"file={writable},format=raw,if=ide,index=1",
+        ]
     with subprocess.Popen(
         cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
     ) as guest:
@@ -114,7 +118,15 @@ def boot(card, writable, attempt, key):
             expect(b"CHECK-OK\r")
 
         try:
-            if attempt == "mismatch":
+            if attempt == "sd-ram":
+                expect(b"OMEGAPI-IMAGE CRC and length OK")
+                expect(b"Debian release 12.")
+                expect(b"PID 1 executable /usr/sbin/init")
+                expect(b"Root filesystem overlay")
+                expect(b"Carrier /dev/sda1 ext4 ro,noload")
+                expect(b"root@omegapi:~# ")
+                check(b"grep -q ' / overlay ' /proc/mounts")
+            elif attempt == "mismatch":
                 expect(b"OMEGAPI-DISK No matching ext4 UUID")
                 expect(b"Root filesystem overlay")
                 expect(b"root@omegapi:~# ")
@@ -122,10 +134,14 @@ def boot(card, writable, attempt, key):
                     b"! omega wifi ap OmegaPI-Sim --save --password-stdin </dev/null && test ! -e /etc/omegapi/ap.json"
                 )
             else:
-                expect(b"OMEGAPI-DISK Writable Debian root on /dev/sdb")
+                dev = b"/dev/sda2" if whole_card else b"/dev/sdb"
+                expect(b"OMEGAPI-DISK Writable Debian root on " + dev)
+                expect(b"Debian release 12.")
                 expect(b"PID 1 executable /usr/sbin/init")
+                if whole_card:
+                    expect(b"Carrier /dev/sda1 ext4 ro,noload")
                 expect(b"Debian ext4 persistent root")
-                if attempt == "initial":
+                if attempt in ("initial", "sd-initial"):
                     expect(b"New password: ")
                     send(key)
                     expect(b"Retype new password: ")
@@ -135,7 +151,11 @@ def boot(card, writable, attempt, key):
                 expect(b"Password: ")
                 send(key)
                 expect(b"root@omegapi:~# ")
-                if attempt == "initial":
+                if attempt == "sd-initial":
+                    check(b"echo persisted >/root/card-check && sync")
+                elif attempt == "sd-repeat":
+                    check(b"grep -qx persisted /root/card-check && test ! -e /etc/omegapi-first-login")
+                elif attempt == "initial":
                     check(
                         b"echo persisted >/root/lab-check && test ! -e /run/omega-wifi-start"
                     )
@@ -182,6 +202,21 @@ def boot(card, writable, attempt, key):
             )
 
 
+def check_cards():
+    # Never boot a release file writable. Passwords and test data live only
+    # on a temporary copy that the two persistent boots share.
+    with tempfile.TemporaryDirectory() as tmp:
+        key = secrets.token_hex(18).encode()
+        for kind, attempts in (("ram", ["sd-ram"]),
+                               ("persistent", ["sd-initial", "sd-repeat"])):
+            base = BUILD / "cards" / f"OmegaPI-{IMAGE_ID}-{kind}.img"
+            copy = Path(tmp) / base.name
+            shutil.copyfile(base, copy)
+            for attempt in attempts:
+                boot(copy, None, attempt, key, whole_card=True)
+    print("Whole-card tests passed, including first login and a second boot")
+
+
 def main():
     # Only a temporary copy of the proposed image is writable in QEMU.
     with tempfile.TemporaryDirectory() as t:
@@ -201,4 +236,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--cards"]:
+        check_cards()
+    elif len(sys.argv) == 1:
+        main()
+    else:
+        sys.exit("Usage: qemu-disk.py [--cards]")
