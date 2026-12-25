@@ -7,6 +7,7 @@ for program in iw ip rfkill i2cdetect gpioinfo avrdude dnsmasq dhclient \
     command -v "$program" >/dev/null
 done
 python3 -B -c 'import gpiod, serial, smbus, spidev; assert gpiod.Chip.OPEN_BY_LABEL and gpiod.Line.DIRECTION_OUTPUT'
+python3 -B -c 'import onionGpio, ctypes; from OmegaExpansion import onionI2C, onionSpi; assert ctypes.sizeof(onionSpi.Block) == 32 and ctypes.sizeof(onionI2C.Message) == 12'
 omega --help >/dev/null
 omega arduino --help >/dev/null
 arduino-dock --help >/dev/null

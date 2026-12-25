@@ -22,6 +22,13 @@ grep -q 'gc->base = 0;' "$sim"
 grep -q '10000600.gpio-bank0' "$sim"
 cp /work/tests/avr-sim.h drivers/gpio/
 python3 /work/tests/avr-sim.py
+cp /work/tests/bus-sim.c drivers/spi/omega-bus-sim.c
+if ! grep -q 'omega-bus-sim.o' drivers/spi/Makefile; then
+    echo 'obj-y += omega-bus-sim.o' >>drivers/spi/Makefile
+fi
+if ! grep -q 'omega2-expansion' drivers/spi/spidev.c; then
+    sed -i '/^static const struct spi_device_id spidev_spi_ids\[\] = {/a\    { .name = "omega2-expansion" },' drivers/spi/spidev.c
+fi
 cp /work/tests/malta-gpio.config .config
 test -x /work/build/qemu-init-test
 cat >early.list <<'LIST'
@@ -37,7 +44,7 @@ dir /newroot 0755 0 0
 file /init /work/build/qemu-init-test 0755 0 0
 LIST
 make olddefconfig
-for key in MIPS_MALTA CPU_LITTLE_ENDIAN CPU_MIPS32_R2 BLK_DEV_SD MIPS_FP_SUPPORT ATA_PIIX EXT4_FS SQUASHFS_XZ OVERLAY_FS SERIAL_8250_CONSOLE GPIO_SIM GPIO_CDEV_V1 GPIO_SYSFS_LEGACY; do
+for key in MIPS_MALTA CPU_LITTLE_ENDIAN CPU_MIPS32_R2 BLK_DEV_SD MIPS_FP_SUPPORT ATA_PIIX EXT4_FS SQUASHFS_XZ OVERLAY_FS SERIAL_8250_CONSOLE GPIO_SIM GPIO_CDEV_V1 GPIO_SYSFS_LEGACY I2C_CHARDEV SPI_SPIDEV; do
     grep -q "^CONFIG_$key=y$" .config || { echo "Missing $key";exit 1; }
 done
 make -j"${JOBS:-6}" vmlinux

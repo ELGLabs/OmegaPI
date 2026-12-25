@@ -104,6 +104,13 @@ with (
         wait_for(prompt)
         send("stty -echo")
         wait_for(prompt)
+        if gpio:
+            send("cat > /tmp/omega-buses.py <<'PYBUS'")
+            for line in Path("tests/omega-buses.py").read_text().splitlines():
+                send(line)
+                time.sleep(0.08)
+            send("PYBUS")
+            wait_for(prompt)
         send("cat > /tmp/rt <<'EOF'")
         for line in test.splitlines():
             send(line)

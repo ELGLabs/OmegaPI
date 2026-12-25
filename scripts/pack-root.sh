@@ -29,7 +29,12 @@ install -m755 /work/src/console usr/local/sbin/omega-console
 install -m755 /work/src/rc.local etc/rc.local
 compgen -G 'etc/rc2.d/S*rc.local' >/dev/null
 install -m755 /work/src/omega-selftest usr/local/sbin/omega-selftest
-install -m755 /work/src/omega.py usr/local/sbin/omega
+site=usr/lib/python3/dist-packages
+install -m755 /work/src/omega.py "$site/omegapi_hw.py"
+ln -s /usr/lib/python3/dist-packages/omegapi_hw.py usr/local/sbin/omega
+install -m644 /work/src/onionGpio.py "$site/"
+install -d "$site/OmegaExpansion"
+install -m644 /work/src/OmegaExpansion/*.py "$site/OmegaExpansion/"
 for alias in gpioctl fast-gpio omega2-ctrl arduino-dock; do
     ln -s omega "usr/local/sbin/$alias"
 done

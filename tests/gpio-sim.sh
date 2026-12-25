@@ -13,6 +13,7 @@ echo 1 > "$root/live"
 gpiodetect
 test "$(cat "$root/gpio-bank0/chip_name")" = gpiochip0
 test "$(cat /sys/class/gpio/gpiochip0/label)" = 10000600.gpio-bank0
+python3 -B /tmp/omega-buses.py
 omega gpio input 0
 omega gpio direction 0
 omega gpio set 0 1
