@@ -86,6 +86,52 @@ These entry points cover common [GPIO commands](https://documentation.onioniot.c
 
 `dirout` and `set-output` start low. Use `dirout-high` for an initial high level. The compatibility commands provide shell syntax, without the direct register timing or software PWM of Onion’s original utility.
 
+## Python 3 compatibility
+
+Debian includes the native `gpiod`, `smbus`, `spidev` and `serial` modules. The following adapters cover common Onion Python 3 calls. They are installed by the image build. Imports do not open devices or change pins. Use these examples only with the indicated pin free or a suitable peripheral attached.
+
+### GPIO
+
+The [Onion GPIO API](https://docs.onion.io/omega2-docs/gpio-python-module.html) uses the same allowed GPIOs and ownership checks as the command line. Configure the mux first for shared pins. A setter returns 0 on success and −1 on failure. Read operations raise an exception on access or device errors.
+
+```python
+import onionGpio
+
+pin = onionGpio.OnionGpio(2)
+try:
+    if pin.setOutputDirection(1) != 0:
+        raise RuntimeError("GPIO2 unavailable")
+    print(pin.getDirection(), pin.getValue())
+    if pin.setValue(0) or pin.setInputDirection():
+        raise RuntimeError("Failed to return GPIO2 to input")
+finally:
+    pin.release()
+```
+
+### I²C
+
+The [Onion I²C API](https://docs.onion.io/omega2-docs/i2c-python-module.html) supports `OnionI2C(adapter=0)`, `readBytes`, `writeByte`, `writeBytes` and `write`. Register addresses are one byte. The adapter uses the kernel's I²C device interface with a repeated start for a register read. Use ordinary 7-bit addresses from 0x08 through 0x77. Writes return 0 on success or 1 on failure. Reads return a list of byte values or raise an exception. The example assumes your device responds at 0x2A and provides a readable register at 0x10.
+
+```python
+from OmegaExpansion import onionI2C
+
+bus = onionI2C.OnionI2C()
+print(bus.readBytes(0x2A, 0x10, 2))
+```
+
+### SPI
+
+For Onion's [half-duplex xfer3](https://github.com/OnionIoT/python-spidev#xfer3---half-duplex-spi-transaction) call convention, change the import to the following. The Debian `spidev` package keeps its standard API. Use SPI mode 0, 8-bit words and CS1. The optional arguments after the read length are speed in Hz, delay in microseconds and bits per word. The two phases share one chip-select assertion. This example assumes a device which accepts 0x42 as a read command.
+
+```python
+from OmegaExpansion import onionSpi as spidev
+
+with spidev.SpiDev(0, 1) as target:
+    print(target.xfer3([0x42], 2, 500000))
+```
+
+The helper accepts one to 4096 bytes in each phase and 100 kHz to 10 MHz. It only opens `/dev/spidev0.1`. Keep CS0 reserved for the boot flash.
+
 ## Arduino Dock 2
 
 The [Dock wiring](https://documentation.onioniot.com/omega2-legacy/Hardware-Overview/Docks/Arduino-Dock-2/) allows serial operation and ISP. Select the sketch's actual baud rate. Exit picocom with Ctrl-A then Ctrl-X. The serial terminal does not require programming the AVR.

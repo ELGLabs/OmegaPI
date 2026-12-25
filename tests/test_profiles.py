@@ -127,3 +127,31 @@ class Profiles(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "private"):
                 self.command("restore")
             client.assert_not_called()
+
+    def test_daemon_removes_pidfile_before_exit(self):
+        omega.RUN.mkdir(mode=0o700)
+        (omega.RUN / "hostapd.conf").touch()
+        path = omega.RUN / "hostapd.pid"
+        path.write_text("1000\n")
+        with (
+            patch.object(omega, "running", side_effect=[True, True, False]) as running,
+            patch.object(omega.os, "kill", side_effect=lambda pid, sig: path.unlink()),
+            patch.object(omega.time, "sleep"),
+        ):
+            omega.stop("hostapd")
+            self.assertEqual(running.call_count, 3)
+            self.assertFalse((omega.RUN / "hostapd.conf").exists())
+
+    def test_daemon_exits_while_being_stopped(self):
+        omega.RUN.mkdir(mode=0o700)
+        path = omega.RUN / "dnsmasq.pid"
+        path.write_text("1001\n")
+        with (
+            patch.object(omega, "running", side_effect=[True, False]),
+            patch.object(omega.os, "kill", side_effect=ProcessLookupError()),
+        ):
+            omega.stop("dnsmasq")
+            self.assertFalse(path.exists())
+        with patch.object(omega.os, "kill") as kill:
+            omega.stop("dnsmasq")
+            kill.assert_not_called()

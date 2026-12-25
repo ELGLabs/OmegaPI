@@ -149,7 +149,7 @@ def pin_info(pin, directory, direction):
             line.release()
 
 
-def gpio(args):
+def gpio(args, quiet=False):
     if args.mode == "list":
         print("General GPIOs:", *PINS)
         print("Dock ISP: SCK 15, MOSI 16, MISO 17, RESET 19 (active high)")
@@ -176,8 +176,9 @@ def gpio(args):
             value = f"Pin {pin} is " + ("HIGH" if value == "1" else "LOW")
         elif command == "fast-gpio":
             value = f"> Read GPIO{pin}: {value}"
-        print(value)
-        return
+        if not quiet:
+            print(value)
+        return value
     if args.mode == "release":
         if owned.exists() and directory.is_dir():
             write(directory / "direction", "in")
@@ -427,22 +428,33 @@ def saved_wifi(args):
         start_ap(*profiles["ap"])
 
 
+def running(name, pid):
+    # A daemon may drop its pidfile before closing its radio interface.
+    try:
+        return pid > 1 and Path(os.readlink(f"/proc/{pid}/exe")).name == name
+    except (FileNotFoundError, ProcessLookupError):
+        return False
+
+
 def daemon_pid(name):
-    path = RUN / (name + ".pid")
-    if not path.is_file():
+    try:
+        value = read(RUN / (name + ".pid"))
+    except FileNotFoundError:
         return None
-    pid = int(read(path))
-    exe = Path(f"/proc/{pid}/exe")
-    if pid > 1 and exe.exists() and exe.resolve().name == name:
-        return pid
-    return None
+    if not value:
+        return None
+    pid = int(value)
+    return pid if running(name, pid) else None
 
 
 def stop(name):
     pid = daemon_pid(name)
     if pid is not None:
-        os.kill(pid, signal.SIGTERM)
-        wait_for(lambda: daemon_pid(name) is None, name + " still running", 8)
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        wait_for(lambda: not running(name, pid), name + " still running", 8)
     (RUN / (name + ".pid")).unlink(missing_ok=True)
     (RUN / (name + ".conf")).unlink(missing_ok=True)
 
@@ -462,8 +474,14 @@ def down_ap():
         return
     stop("dnsmasq")
     stop("hostapd")
-    if Path("/sys/class/net/ap0").exists():
-        run("iw", "dev", "ap0", "del")
+    interface = Path("/sys/class/net/ap0")
+    if interface.exists():
+        try:
+            run("iw", "dev", "ap0", "del")
+        except subprocess.CalledProcessError:
+            if interface.exists():
+                raise
+        wait_for(lambda: not interface.exists(), "ap0 is still present")
     (RUN / "ap").unlink()
 
 
