@@ -44,7 +44,8 @@ class Board:
     def send(self, packet):
         if packet.startswith(b"(cd "):
             self.commands.append(packet.decode())
-            self.reply = f"OMEGA-RX {len(self.image)} {len(self.target)}\r\n".encode()
+            speed = int(packet.split()[5])
+            self.reply = f"OMEGA-RX {len(self.image)} {speed}\r\n".encode()
             return
         pos, crc = int(packet[:8], 16), int(packet[8:16], 16)
         if pos != len(self.image):
@@ -126,3 +127,14 @@ class UploadTest(unittest.TestCase):
         for pos, data in [(1, b"x"), (0, b""), (0, bytes(BLOCK + 1))]:
             with self.assertRaises(ValueError):
                 record(pos, data)
+
+    def test_receiver_handshake(self):
+        upload.validate_receiver(b"echoed command\r\nOMEGA-RX 0 500000\r\n", 0, 500000)
+        for header in [
+            b"OMEGA-RX 0 61247488",
+            b"OMEGA-RX 0 115200",
+            b"OMEGA-RX 6 500000",
+            b"",
+        ]:
+            with self.assertRaises(RuntimeError):
+                upload.validate_receiver(header, 0, 500000)

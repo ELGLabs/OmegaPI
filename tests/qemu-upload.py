@@ -13,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 from delta import BLOCK, Delta, record
+from upload import validate_receiver
 
 
 def require(ok, why):
@@ -60,9 +61,7 @@ def transfer(folder, source, target, offset, delta_mode=True):
     wire = 0
     with subprocess.Popen(args, stdin=slave, stdout=slave, cwd=folder) as child:
         try:
-            require(
-                response() == f"OMEGA-RX {offset} 500000".encode(), "bad initial offset"
-            )
+            validate_receiver(response(), offset, 500000)
             time.sleep(0.05)
             for pos in range(offset, len(target), BLOCK):
                 block = target[pos : pos + BLOCK]

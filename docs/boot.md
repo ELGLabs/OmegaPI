@@ -70,18 +70,18 @@ tail -f build/transfer-delta.log
 
 The receiver verifies the previous image's SHA-256, opens it read-only and reconstructs the new image as a separate file. Each command copies one identical block or sends its contents over UART. The final SHA-256 must match before renaming. The old image and kernel stay in place. You still need space for the full new image. If interrupted, rerun the same command to validate the partial file and resume. A different image may share few blocks, so transfer time varies.
 
-For this trial, use the matching new kernel with the normal serial RAM boot. An existing `omega.uimg` belongs to its original kernel and root. The optional SD path below will refuse a different kernel.
+For this trial, use the matching new kernel with the normal serial RAM boot or upload its own versioned kernel below. An existing `omega.uimg` stays paired with its original root.
 
 ## Optional SD kernel
 
 The stock Onion monitor can run a small SD reader from RAM. This avoids a full kernel upload on each trial. It still requires a manual boot-menu entry. The separate [SD-first fork](https://github.com/ELGLabs/omega2-bootloader) implements unattended SD boot in the normal power-on branch. The original monitor stays installed during this procedure.
 
-1. Place your matched root on SD as above. At the root of the **same partition**, copy `out/omega2s-7.4-ram.uImage` to `omegapi-bookworm/omega.uimg`. Alternatively, at the stock OpenWrt shell, run `./scripts/screen-port.sh upload kernel 500000` and wait for `COMPLETE` in `build/transfer-kernel.log`. It checks the root hash first and refuses to replace any existing `omega.uimg`.
-2. Get the diagnostic from [the paired U-Boot revision](https://github.com/ELGLabs/omega2-bootloader/tree/19a1362) using `./omegapi/build.sh` in that repository or download its [Actions artifact](https://github.com/ELGLabs/omega2-bootloader/actions/runs/51669333571). Copy only `build/sd-read.bin` to `build/sd-read.bin` in the OmegaPI checkout. The host script checks its pinned SHA-256 before use.
+1. Place your matched root on SD as above. Copy the matching `out/omega2s-7.4-ram.uImage` to `omegapi-bookworm/omega-<id>.uimg` on the same partition. Use the same 16-digit ID as the SquashFS. Alternatively, run `./scripts/screen-port.sh upload paired 500000` at the stock OpenWrt shell and wait for `COMPLETE` in `build/transfer-paired.log`. This checks the root hash first and never replaces an existing final file. The original unversioned `omega.uimg` is still supported as a fallback for its matching root and is the only path used in the unattended fork. Use `upload kernel 500000` only to place that default file if absent.
+2. Get the diagnostic from [the paired U-Boot revision](https://github.com/ELGLabs/omega2-bootloader/tree/6432485) using `./omegapi/build.sh` in that repository or download its [Actions artifact](https://github.com/ELGLabs/omega2-bootloader/actions/runs/51692767154). Copy only `build/sd-read.bin` to `build/sd-read.bin` in the OmegaPI checkout. The host script checks its pinned SHA-256 before use.
 3. Use `./scripts/screen-port.sh ram_boot halt-watch --sd` from a stock OpenWrt shell, or `./scripts/screen-port.sh ram_boot prompt --sd` at the original U-Boot prompt. Follow the power instructions above only after an orderly halt.
 4. Check `build/board-boot.log` for `Read the kernel from SD`. The helper confirms the RAM CRC against your local image before booting. If the diagnostic reports an unsupported card or filesystem, the helper falls back to the serial kernel transfer. A CRC mismatch stops the trial.
 
-The diagnostic reads only a clean ext4 partition. A stock OpenWrt extroot may still have its journal recovery flag set after shutdown. If the diagnostic reports code 2, use the serial path. Never run a filesystem repair on a mounted card.
+The host supplies the expected ID to the RAM probe. Only this paired probe can read an otherwise clean, journalled OpenWrt extroot with `needs_recovery`. It reads the on-disk view without journal replay, just like the Linux `ro,noload` mount. No flag is cleared. The unattended monitor rejects a pending journal. If a card fails these checks, leave it intact and use the serial RAM path. Never run a filesystem repair on a mounted card.
 
 ## Optional writable Debian installation
 
