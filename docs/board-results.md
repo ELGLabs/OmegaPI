@@ -4,7 +4,7 @@ These observations apply to one MT7688 module with a 128 MiB RAM / 32 MiB NOR co
 
 ## Automatic boot from power-on
 
-The [paired U-Boot build](https://github.com/ELGLabs/omega2-bootloader/tree/c11fffe) started Debian on this board after a complete power cycle. SW_RST was released. The Mac recorded UART0 without sending commands or files. OpenWrt did not run before Debian.
+The [paired U-Boot build](https://github.com/ELGLabs/omega2-bootloader/tree/3b6c8eb) started Debian on this board after a complete power cycle. SW_RST was released. The Mac recorded UART0 without sending commands or files. OpenWrt did not run before Debian.
 
 | Time from first UART output | Event |
 | --- | --- |
@@ -23,7 +23,7 @@ The runlevel check confirmed `/usr/sbin/init` as PID 1 and `/dev/mmcblk0p1` moun
 
 ## Earlier SD boot with stock U-Boot
 
-The [bd308a1 build](https://github.com/ELGLabs/OmegaPI/tree/bd308a1) booted on physical hardware using the [6432485 RAM reader](https://github.com/ELGLabs/omega2-bootloader/tree/6432485) and a versioned uImage. The stock bootloader ran the small reader in RAM. The SD card supplied both Linux and the Debian root. This one-time procedure requires a host and SW_RST.
+The [1005158 build](https://github.com/ELGLabs/OmegaPI/tree/1005158) booted on physical hardware using the [9c022d9 RAM reader](https://github.com/ELGLabs/omega2-bootloader/tree/9c022d9) and a versioned uImage. The stock bootloader ran the small reader in RAM. The SD card supplied both Linux and the Debian root. This one-time procedure requires a host and SW_RST.
 
 | Time from boot menu | Event |
 | --- | --- |
@@ -38,7 +38,7 @@ The SD read and CRC check took about 39 seconds. The runlevel check reported 29.
 
 ## Earlier UART kernel transfer
 
-The hardware build from [f20e4ea](https://github.com/ELGLabs/OmegaPI/tree/f20e4ea) ran with the original Onion 4.3.0.3 U-Boot. The one-time loader transferred the 4,072,920-byte uImage to RAM over UART with zero retries. The monitor reported a matching CRC32. Linux then read the 61,243,392-byte SquashFS from the first SD partition, validated its length and CRC, and performed `pivot_root`. The runlevel check reported the following data.
+The hardware build from [329fa2a](https://github.com/ELGLabs/OmegaPI/tree/329fa2a) ran with the original Onion 4.3.0.3 U-Boot. The one-time loader transferred the 4,072,920-byte uImage to RAM over UART with zero retries. The monitor reported a matching CRC32. Linux then read the 61,243,392-byte SquashFS from the first SD partition, validated its length and CRC, and performed `pivot_root`. The runlevel check reported the following data.
 
 ```text
 Debian release 12.15
@@ -74,4 +74,4 @@ The first RAM probe rejected the journal recovery flag on the OpenWrt extroot wi
 
 A later transfer reused 60,751,872 bytes from the earlier read-only image to build a new 61,247,488-byte SquashFS beside it. Reconstruction took 76 seconds, excluding the integrity checks. The updated host checks the UART baud rate echoed by the receiver. An initial mismatch stopped before any image data had been written. After correction, the host copied the root and a separate versioned 4,073,785-byte kernel with zero frame retries. OpenWrt confirmed both SHA-256 values. The older files were retained.
 
-The [U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) has a separate MIPS emulation suite covering relocation, the boot decision, decompression and fallback. The [earlier pinned monitor](https://github.com/ELGLabs/omega2-bootloader/tree/b22c168) reached the Linux entry point in that model with the same local pair on both clean and pending-journal filesystems. The later revision used in the [physical cold boot](#automatic-boot-from-power-on) includes relocation fixes. See [one-time boot](boot.md) for the stock serial procedure. Additional [software tests](build.md) run on simulated devices and disposable filesystems.
+The [U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) has a separate MIPS emulation suite covering relocation, the boot decision, decompression and fallback. The [earlier pinned monitor](https://github.com/ELGLabs/omega2-bootloader/tree/6ddb2e0) reached the Linux entry point in that model with the same local pair on both clean and pending-journal filesystems. The later revision used in the [physical cold boot](#automatic-boot-from-power-on) includes relocation fixes. See [one-time boot](boot.md) for the stock serial procedure. Additional [software tests](build.md) run on simulated devices and disposable filesystems.
