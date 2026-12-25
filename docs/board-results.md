@@ -2,9 +2,28 @@
 
 These observations apply to one MT7688 module with a 128 MiB RAM / 32 MiB NOR configuration, an Onion Arduino Dock 2, a CH340 UART0 console and a 7.44 GiB SDHC card. The original firmware reports the board as an Omega2+. The card also hosts the OpenWrt extroot.
 
-## Booting the kernel and Debian from SD
+## Automatic boot from power-on
 
-The [bd308a1 build](https://github.com/ELGLabs/OmegaPI/tree/bd308a1) booted on physical hardware using the [6432485 RAM reader](https://github.com/ELGLabs/omega2-bootloader/tree/6432485) and a versioned uImage. The stock bootloader ran the small reader in RAM. The SD card supplied both Linux and the Debian root. The board still needs a host and SW_RST to select this boot path.
+The [paired U-Boot build](https://github.com/ELGLabs/omega2-bootloader/tree/c11fffe) started Debian on this board after a complete power cycle. SW_RST was released. The Mac recorded UART0 without sending commands or files. OpenWrt did not run before Debian.
+
+| Time from first UART output | Event |
+| --- | --- |
+| 0 s | U-Boot reported 128 MiB of DRAM |
+| 1 s | The loader checked the first SD partition |
+| 14 s | The loader selected the Debian uImage and verified its checksum |
+| 19 s | Linux 7.4.0-omegapi started |
+| 26 s | The initramfs switched root and invoked Debian init |
+| 49 s | The Debian 12.15 mipsel root prompt appeared |
+
+For this build, keep the matching files together on the first ext4 partition under `/omegapi-bookworm/`. The kernel is `omega-<id>.uimg` and the root is `debian12-<id>.sqfs`. The loader pins the ID, kernel length and CRC at build time. Replacing these files with another Actions build can prevent SD boot. With the matched card inserted, apply power normally. The USB–UART adapter is optional for booting. To see the console, connect it before power-on and open UART0 at 115200 8N1. The bootloader's actual rate on this board is closer to 119048 baud. Linux uses 115200.
+
+The installed image came from the same 173,196-byte monitor tested in RAM first. Readback verified the entire 192 KiB boot partition, including the retained tail. The other 33,357,824 bytes matched the pre-update SHA-256, including the environment, factory calibration, OpenWrt and user partition. The pre-existing environment CRC warning persisted. The kernel checksum passed.
+
+The runlevel check confirmed `/usr/sbin/init` as PID 1 and `/dev/mmcblk0p1` mounted with `ro,noload`. The 40 MiB writable overlay still lives in RAM. Use the [separate writable root](persistent-root.md) if changes must survive a restart. The cold boot confirmed the SD branch on one board. The recovery menu and missing-card fallback of this installed build have only been exercised in the model.
+
+## Earlier SD boot with stock U-Boot
+
+The [bd308a1 build](https://github.com/ELGLabs/OmegaPI/tree/bd308a1) booted on physical hardware using the [6432485 RAM reader](https://github.com/ELGLabs/omega2-bootloader/tree/6432485) and a versioned uImage. The stock bootloader ran the small reader in RAM. The SD card supplied both Linux and the Debian root. This one-time procedure requires a host and SW_RST.
 
 | Time from boot menu | Event |
 | --- | --- |
@@ -34,7 +53,7 @@ Boot time 29.93
 
 The boot time above excludes serial transfer. Both `omega-selftest` and `omega status --require-all` returned zero. An orderly reboot with SW_RST released returned to the original OpenWrt console and extroot. Neither the installed bootloader nor its environment was updated.
 
-## Peripherals across the two physical boots
+## Peripheral tests during the earlier RAM trials
 
 | Interface | Observed on the physical board | Remaining check |
 | --- | --- | --- |
@@ -55,4 +74,4 @@ The first RAM probe rejected the journal recovery flag on the OpenWrt extroot wi
 
 A later transfer reused 60,751,872 bytes from the earlier read-only image to build a new 61,247,488-byte SquashFS beside it. Reconstruction took 76 seconds, excluding the integrity checks. The updated host checks the UART baud rate echoed by the receiver. An initial mismatch stopped before any image data had been written. After correction, the host copied the root and a separate versioned 4,073,785-byte kernel with zero frame retries. OpenWrt confirmed both SHA-256 values. The older files were retained.
 
-The [U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) has a separate MIPS emulation suite covering the boot decision, decompression and fallback. The [pinned monitor](https://github.com/ELGLabs/omega2-bootloader/tree/b22c168) reached the Linux entry point in that model with the same local pair on both clean and pending-journal filesystems. It has not been installed on this board. **Normal unattended power-on still starts OpenWrt.** See [one-time boot](boot.md) for the serial procedure. Additional [software tests](build.md) run on simulated devices and disposable filesystems.
+The [U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) has a separate MIPS emulation suite covering relocation, the boot decision, decompression and fallback. The [earlier pinned monitor](https://github.com/ELGLabs/omega2-bootloader/tree/b22c168) reached the Linux entry point in that model with the same local pair on both clean and pending-journal filesystems. The later revision used in the [physical cold boot](#automatic-boot-from-power-on) includes relocation fixes. See [one-time boot](boot.md) for the stock serial procedure. Additional [software tests](build.md) run on simulated devices and disposable filesystems.
