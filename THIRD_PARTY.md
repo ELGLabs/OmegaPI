@@ -25,6 +25,7 @@ The image includes separate executables with their own licenses.
 
 - [ELGLabs/Onion-Console](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI) is an independent Debian port of [Onion Console](https://github.com/OnionIoT/Onion-Console), with upstream app manifests, original SVG icons and an offline illustrated background. Manrope and Baloo 2 retain their SIL Open Font License notices. The port uses AGPL-3.0-only. The console offers its corresponding source and license on the sign-in page and the launcher. The xterm.js and Fit addon builds retain the MIT notices alongside their JavaScript. The terminal stylesheet adds a visible focus ring.
 - [ELGLabs/wifi-manager](https://github.com/ELGLabs/wifi-manager/tree/OmegaPI) ports the command interface of [Onion Wi-Fi Manager](https://github.com/OnionIoT/wifi-manager) to Debian under GPL-3.0-only. It communicates with OmegaPI using a subprocess.
+- [CodeMirror 5](https://github.com/codemirror/codemirror5) and the language modes are distributed under the MIT license. The console includes the license in `codemirror-LICENSE.txt`. The dependency lock identifies the source release.
 - Both full fork archives and revision files are in the source bundle. The image includes the fork licenses in `/usr/share/doc/omegapi/`. Python runtime packages are recorded in the Debian package list. No legacy Polymer dependencies or proprietary OnionOS bundles are served.
 
 ## Debian

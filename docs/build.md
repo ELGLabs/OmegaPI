@@ -29,7 +29,9 @@ ls "$dest/Onion-Console/omegapi/dist"
 
 The full build also produces [OmegaPI-console.tar.xz](console.md#update-a-persistent-card)
 from the same application files and Debian packages. Its installer recognizes the stock application files
-on v0.3.0 and v0.4.1 Persistent cards. It does not replace the kernel or bootloader.
+on v0.3.0, v0.4.1 and v0.4.2 Persistent cards. It does not replace the kernel or bootloader.
+
+For layout and interaction checks, follow the [Chromium test instructions](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI/omegapi#browser-checks). This test uses a local board fixture. The MIPS tests below exercise Debian and the actual web service.
 
 ## Kernel source
 
@@ -74,6 +76,7 @@ Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/Om
 | --- | --- |
 | `debian12-mipsel.sqfs` | Compressed root filesystem used by the board |
 | `debian12-mipsel.tar.xz` | Same filesystem for extraction, inspection or customization |
+| `OmegaPI-console.tar.xz` | In-place console and command update with its installer and packages |
 | `debian-usb.ext4.xz`, `debian12-<id>.sqfs.root` | Optional USB partition image and matching SD selector |
 | `omega2s-7.4-ram.uImage` | Legacy U-Boot RAM image with built-in device tree and initramfs |
 | `omega2s-128.dtb`, `linux-7.4-omega.config` | Board device tree and kernel configuration |
@@ -89,7 +92,7 @@ Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/Om
 4. [pack-root.sh](../scripts/pack-root.sh) configures SysV init, removes bootstrap SSH host keys and leaves root locked. On a new installation [omega-first-boot](../src/omega-first-boot) provisions the public initial password and requires a change. [omega-ssh](../src/omega-ssh) creates the host key on the device and restricts the listener to the AP.
 5. [fetch-kernel.sh](../scripts/fetch-kernel.sh) fetches the pinned Linux commit. [unpack-kernel.sh](../scripts/unpack-kernel.sh) checks the archive checksum and commit ID before extraction. The build enables FPU emulation for the MIPS 24KEc, SD, ext4, loop, SquashFS and OverlayFS. It embeds the device tree, initramfs, signed regulatory database and pinned MT7628 firmware. The firmware hashes and license are checked by [fetch-firmware.sh](../scripts/fetch-firmware.sh). The receiver and kernel are paired with the generated root image.
 6. The offline smoke test boots the same SquashFS using an emulated 24KEc with 128 MiB RAM and a Debian Malta kernel. It checks that Debian reaches a console with SysV init as PID 1, then runs `omega-selftest` to validate the Python bindings, board utilities, firmware files and AVRDUDE programmer definition. The board uses the MT7688 uImage, which is separately checked for type, checksums, load address, device tree and initramfs.
-7. [qemu-radio.sh](../scripts/qemu-radio.sh) puts two virtual radios in a test initrd. [The guest test](../tests/radio-sim.sh) checks the default SSID, WPA2, DHCP, SSH address and interface restriction, first SSH password change, a new login, key authentication, Wi-Fi password rotation, reconnection and shutdown. No physical interface is attached.
+7. [qemu-radio.sh](../scripts/qemu-radio.sh) includes three virtual radios and a virtual Ethernet pair. [The guest test](../tests/radio-sim.sh) checks the SSID, WPA2, DHCP, mDNS, SSH binding, password and key login, the HTTPS console, file editing, the terminal and a changed AP address. An isolated router and clients exercise DNS, NAT, wired client and host modes and sharing in both directions. No physical interface is attached.
 8. A second, isolated Linux 7.4 Malta build runs the [GPIO test](../tests/gpio-sim.sh). Only the simulator uses the [Linux gpio-sim driver](https://docs.kernel.org/admin-guide/gpio/gpio-sim.html) with a label and offset matching bank 0. It exercises line direction, value changes, release and protected-pin rejection. A [test-only peripheral](https://github.com/ELGLabs/linux/blob/OmegaPI/drivers/gpio/omegapi-avr.h) responds to the actual AVRDUDE GPIO bit stream using the [ATmega328P serial programming instructions](https://ww1.microchip.com/downloads/en/DeviceDoc/Atmel-7810-Automotive-Microcontrollers-ATmega328P_Datasheet.pdf#page=256). It checks a missing Dock, a wrong chip signature, the expected signature, backup to Intel HEX, verification against known data, refusal to overwrite an existing backup and release of all four lines. No write commands are implemented in the model. It cannot validate electrical timing or level shifting. The same guest registers [virtual I²C and SPI targets](https://github.com/ELGLabs/linux/blob/OmegaPI/drivers/spi/omegapi-buses.c) for the [Python adapter test](../tests/omega-buses.py). It checks I²C register and raw writes, a repeated-start read, SPI CS1 write-then-read and GPIO input/output. The board kernel has no simulator.
 9. [qemu-disk.py](../tests/qemu-disk.py) checks a mismatched UUID and boots a disposable copy of the USB root twice. It verifies password, file, SSH host key and AP profile persistence, including removal of a profile. Only the pristine image with a locked account is packaged.
 10. Pushes to `main` that affect the build and manual dispatches publish artifacts. Pull requests build and test without publishing. Source bundles are uploaded before binary artifacts. The workflow requires no repository secrets, has no release permission and never connects to physical hardware.

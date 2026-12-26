@@ -1,6 +1,11 @@
 # OmegaPI Console
 
-Open a browser on the Omega’s own Wi-Fi. The console works without an Internet connection. Current images include the web apps and CLI. If you already run v0.3 or v0.4.1 on a Persistent card, [update just the console and CLI](#update-a-persistent-card).
+Connect to the Omega’s Wi-Fi and open **https://192.168.3.1/**. The apps run offline. This guide covers the development build. For the published version, see the [v0.4.2 instructions](https://github.com/ELGLabs/OmegaPI/blob/v0.4.2/docs/console.md).
+
+<img src="images/console-desktop.webp" width="720" alt="English launcher with 20 local apps and the dock on the left">
+<img src="images/console-mobile.webp" width="210" alt="Vietnamese launcher on a phone with the dock at the bottom">
+
+These screenshots use a simulated Omega. Choose **VI** or **EN** in the header. Save open files before changing languages.
 
 ## Sign in
 
@@ -18,6 +23,17 @@ HTTP redirects to HTTPS. Both listeners bind to the board’s own access point (
 
 From UART, run `wifi reload` to apply a saved network or `wifi status` to check it. Use a router subnet that does not overlap `192.168.3.0/24`. Sharing gives devices on the Omega access to the upstream network. Change the default AP passphrase before joining a router.
 
+### Change the access point address
+
+If your router also uses 192.168.3.0/24, choose an unused subnet. Under **Wi-Fi → Local access point**, change **Access point IP** to `192.168.9.1`, save and apply. You can also make this change from UART.
+
+```sh
+wifisetup --no-reload -ap edit -ip 192.168.9.1
+wifi reload
+```
+
+Connect again, then use `ssh root@192.168.9.1` and **https://192.168.9.1/**. The new address gets a new HTTPS certificate. Compare `omega-web fingerprint` again. If you forget the address, check `ip -4 addr show dev ap0` from UART.
+
 ### If a phone reports a connection error
 
 - For **Failed to fetch**, stay on the Omega Wi-Fi even if Android reports no Internet. Open the [console](https://192.168.3.1/OnionOS/) in Chrome and use **Retry connection**. Check whether a save or pin change took effect before repeating it.
@@ -28,14 +44,18 @@ From UART, run `wifi reload` to apply a saved network or `wifi status` to check 
 | App | What you can do |
 | --- | --- |
 | Terminal | Sign in at the Debian prompt. Use the normal Debian shell. Type `exit` when done. Closing the app ends the terminal. |
-| Files & Editor | Create, upload, download, rename and remove files under `/root/OmegaPI`. Edit UTF-8 text up to 256 KiB. Upload and download up to 1 MiB per file. Use SFTP for larger transfers. |
+| Files & Editor | Work in `/root/OmegaPI`. Open up to eight tabs, compare two files in split view and load syntax highlighting on demand. Text limit 256 KiB. Transfer limit 1 MiB per file. Use SFTP for larger files. |
 | Wi-Fi | Scan on both images. Save and prioritize routers on a Persistent card. Set the AP name, passphrase and preferred channel. **Apply changes** disconnects Wi-Fi, SSH and the web console. |
 | GPIO Tool and PWM Control | Read GPIOs or explicitly change a pin, LED, mux or PWM channel. Check the connected circuit before driving outputs. |
 | Arduino Dock | Check UART availability, reset the ATmega328P or read its signature. The last two actions interrupt the sketch. Use [the CLI](peripherals.md#arduino-dock-2) for serial monitoring and programming. |
-| System and Settings | Check storage, memory, uptime, devices and setup instructions. |
+| System and Settings | Inspect storage, memory, uptime and devices. Set the hostname and time zone, check OmegaPI releases or restart after confirming the hostname. |
+| OLED Control, Relay Control and PWM Expansion | Choose the connected expansion and review the wiring before turning on an output. [Device instructions](expansions.md). |
+| Sensor Monitor, Power Dock 2, 1-Wire and SparkFun Qwiic | Plot all four ADC channels, export CSV, check battery voltage, read a registered thermometer or sample an AMG8833 or BME280. |
+| Webcam | Capture a USB MJPEG frame, preview live or save a sequence on a Persistent card. Preview and time-lapse stop when leaving the app. |
+| GPS and Serial monitor | Read one GPS fix or a bounded UART sample. Only use a free port. |
 | Calculator and Resistor Calculator | Work with integers and four-band resistor colours offline. |
 
-**Manage apps** changes which bundled tools appear on that browser's home screen. This is a Debian port of the [open-source Onion Console](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI) with an [OnionOS-style launcher](https://onion.io/getting-started-with-onionos/). It does not install OpenWrt packages or provide the Onion cloud store, arbitrary third-party apps, a factory reset or a firmware flasher.
+**Manage apps** has two levels. Checkboxes hide shortcuts in this browser. **Remove** and **Install** change the available optional apps for the whole board. Bundled code stays on disk so apps can be restored offline. This [Onion Console port](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI) follows the [OnionOS and legacy Console workflows](onion-0.3.4.md).
 
 ## Command line
 
@@ -58,7 +78,9 @@ Enter the passphrase at the hidden prompt. The legacy `-password` flag exposes i
 | Change AP name and password | `wifisetup -ap edit -ssid "MyOmega" -encr psk2` |
 | Inspect AP or radio | `wifisetup -ap info`, `wifi status`, `wifimanager status` |
 | Stop Wi-Fi from UART | `wifi down`. Run `wifi up` to restore saved networks on Persistent. |
-| Check versions | `onion os version` or `oupgrade -v` |
+| Check versions | `onion os version`, `oupgrade -v` or `oupgrade -c` for an online check |
+| Read addresses | `ubus call network.interface.wlan status` and `ubus call network.interface.wwan status` |
+| Read the DNS name | `cat /run/omegapi/mdns` on full images with discovery running |
 | Time zone | `onion time list`, `onion time get` or `onion time set Asia/Ho_Chi_Minh` |
 | Check Ethernet | `onion ethernet check` |
 | Check GPIO and pin mux | `gpioctl get 14`, `fast-gpio read 14`, `omega2-ctrl gpiomux get` |
@@ -66,13 +88,15 @@ Enter the passphrase at the hidden prompt. The legacy `-password` flag exposes i
 | Check the console | `omega-web status`, `omega-web fingerprint`, `omega-web restart` |
 | Troubleshoot | `cat /run/omega-web.log` and `cat /run/omega-wifi.log` |
 
-GPIO19 is reserved for Arduino reset. Use Debian `apt` for packages. OpenWrt `uci`, `ubus`, `opkg` and flash upgrades are not part of Debian. See [hardware commands](peripherals.md) for the native equivalents.
+GPIO19 is reserved for Arduino reset. Use Debian `apt` for packages. The [supported uci and ubus commands](onion-0.3.4.md#compatibility-commands) cover specific tasks from the Omega2 guide. See [hardware commands](peripherals.md) for the native equivalents.
 
 ## Update a Persistent card
 
-This application update keeps the current SD partitions, U-Boot, kernel, passwords, host keys and Wi-Fi profiles. Use it on a stock v0.3.0 or v0.4.1 Persistent card with 32 MiB free. Save open work first. Updating the console closes web sessions, including Terminal. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. It backs up the files it replaces under `/var/backups/omegapi/`. The installer restores them if the new console fails to start.
+The development update supports stock v0.3.0, v0.4.1 and v0.4.2 Persistent cards with 32 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. It updates the SSH startup helper for custom AP addresses. New base services such as mDNS, MQTT and cron come with the full image.
 
-1. In the [v0.4.2 release](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.4.2), download **OmegaPI-console.tar.xz** and **SHA256SUMS**. In the download folder on your computer, verify the archive and copy it over the board’s Wi-Fi.
+Save open work first. Updating closes web sessions, including Terminal. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. It backs up changed files under `/var/backups/omegapi/` and restores them if the new console fails to start.
+
+1. Download **OmegaPI-boot-kit** from a successful [development build](build.md#development-builds). Unzip it on your computer. In the folder containing **OmegaPI-console.tar.xz** and **SHA256SUMS**, verify the archive and copy it over the board’s Wi-Fi.
 
    ```sh
    grep '  OmegaPI-console.tar.xz$' SHA256SUMS | shasum -a 256 -c -

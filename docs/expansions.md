@@ -9,12 +9,21 @@ Use these commands on the Debian image with the corresponding hardware connected
 | [OLED](https://docs.onion.io/omega2-docs/using-oled-expansion.html) | 128 × 64 display at 0x3c | `oled-exp -i -c cursor 0,0 write 'OmegaPI'` |
 | [ADC](https://docs.onion.io/omega2-docs/using-adc-expansion.html) | ADS1115 at 0x48 or 0x49 | `adc-exp -j -s 0x48 0` |
 | [Power Dock 2](https://docs.onion.io/omega2-docs/power-dock-2.html) | Voltage readout at 0x4d | `power-dock2 -j` |
+| [GPS](https://docs.onion.io/omega2-docs/using-gps-expansion.html) | USB serial at `/dev/ttyACM0` | `ubus call gps info` or `omega-serial gps` |
 
 Use `relay-exp -s 000` for the default address 0x27, or `-a 0x23` for an explicit address. The Python API accepts an offset from 0 to 7. Use `-i` to initialize the chip before driving a relay. Initialization turns both relays off.
 
 All PWM Expansion outputs share the frequency set by `-f`. Use `-p` for pulse and period in milliseconds, or `-s` to put the expansion to sleep. Built-in PWM pins use the separate `omega pwm` command.
 
 The Power Dock 2 readout leaves the battery LEDs alone. GPIO16 and GPIO19 have other roles on the Arduino Dock 2. No Power Dock indicator pulse is generated.
+
+## Additional apps
+
+- **Sensor Monitor** plots A0–A3 on the ADC Expansion. Choose the switch address, then select **Start monitoring**. The browser keeps up to 30 samples for CSV export. `adc-exp -j all` reads the four inputs in sequence.
+- **SparkFun Qwiic** supports [BME280](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf) temperature, humidity and pressure at 0x76 or 0x77 and the [AMG8833](https://cdn.sparkfun.com/assets/4/1/c/0/1/Grid-EYE_Datasheet.pdf) 8 × 8 temperature grid at 0x68 or 0x69. Check the attached device first. These addresses can also belong to other peripherals. The BME280 may be woken briefly for a reading. Use `qwiic-exp bme280 --address 0x77` or `qwiic-exp amg8833 --address 0x69`. Other modules in the [original catalog](https://github.com/OnionIoT/OOS-App-Sparkfun-Qwiic/tree/1c9d1b919d4bb19c811b77a97954db0a97f7a850) have no controls in this build.
+- **Webcam** requires an MJPEG-capable USB camera at `/dev/video0`. `omega-camera >frame.jpg` saves one frame. Time-lapse saves 2–120 numbered JPEGs in a new workspace folder with 2–3600 seconds between frames. A new capture waits for the previous one. Switching apps stops future captures.
+- **Serial monitor** reads a sample from a free UART. `omega-serial dock --baud 115200` reads UART1. `omega-serial uart2 --baud 9600` requires the UART2 mux to be in UART mode. A read consumes data. Do not run a second reader.
+- **1-Wire** lists registered DS18B20 sensors in `/sys/bus/w1/devices/`. A supported master must already be present. The stock image reserves no GPIO for 1-Wire at boot.
 
 ## Python 3
 

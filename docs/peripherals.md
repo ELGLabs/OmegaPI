@@ -171,7 +171,20 @@ omega wifi ap "OmegaPI lab" --channel 6
 
 The last two commands ask for hidden passphrases. The station uses DHCP unless given `--no-dhcp`. Start it first so the AP can follow the router’s channel. The radio operates on one channel at a time. Check local radio rules and `iw reg get` before transmitting.
 
-For an Ethernet expansion, attach the RJ45 adapter and cable first. The CPU-facing interface carries switch traffic. Put the IP address on the external port.
+### Ethernet modes
+
+These development commands configure the external switch port `lan0` for the current session. Use `onion ethernet check` to inspect it. Run `onion ethernet off` before switching modes or changing Wi-Fi. If another program already owns the interface, leave its configuration in place.
+
+| What you connect to the RJ45 port | Command | Result |
+| --- | --- | --- |
+| A network with a DHCP server | `onion ethernet client` | The board requests an IPv4 lease. Stop the Wi-Fi station first. |
+| An upstream router | `onion ethernet router` | With just the Omega AP active, obtain a wired lease and share it with AP clients. Reconnect clients to refresh DHCP. |
+| One computer on an isolated cable | `onion -t ethernet host` | Serve local leases from 192.168.100.100 to 192.168.100.150 for 12 hours. No Internet gateway is advertised. |
+| One computer that needs Wi-Fi Internet | `onion ethernet bridge` | After joining a Wi-Fi router, give the wired computer a lease, DNS and IPv4 NAT through the Wi-Fi station. The AP can remain active. |
+
+Use host and bridge only on a private, isolated link with no other DHCP server. Both use 192.168.100.0/24. Change a conflicting subnet first. The bridge command provides routed Internet access, without a transparent Layer 2 bridge. SSH and the console remain on the AP.
+
+For manual configuration, attach the RJ45 adapter and cable first. Put the IP address on the external port. Choose either the mode commands or manual control for the same port.
 
 ```sh
 ip link set eth0 up
