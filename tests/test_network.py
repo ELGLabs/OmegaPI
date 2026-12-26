@@ -1,6 +1,7 @@
 """Network compatibility and Onion command tests on disposable files."""
 
 import json
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -19,7 +20,9 @@ class Networks(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         for field in ("RUN", "ORIGIN", "PROFILES", "WLAN"):
-            mock = patch.object(omega, field, root / field)
+            mock = patch.object(
+                omega, field, root / ("wlan0" if field == "WLAN" else field)
+            )
             mock.start()
             self.addCleanup(mock.stop)
         omega.RUN.mkdir()
@@ -106,3 +109,194 @@ class Networks(unittest.TestCase):
         ):
             omega.wifi(omega.arguments("omega", ["wifi", "reload"]))
         stop.assert_not_called()
+
+    def make_interfaces(self, flags="0x1002", distinct=False):
+        ap = omega.WLAN.parent / "ap0"
+        ap.mkdir()
+        (omega.WLAN / "address").write_text("00:11:22:33:44:55\n")
+        (omega.WLAN / "flags").write_text(flags)
+        (ap / "address").write_text(("02" if distinct else "00") + ":11:22:33:44:55\n")
+        (ap / "flags").write_text("0x1003")
+        return ap
+
+    def test_scan_same_address_restores_station(self):
+        ap = self.make_interfaces()
+        output = "BSS sample\n\tfreq: 2437\n\tsignal: -54.00 dBm\n\tSSID: Test\n\tRSN:\n\t * Authentication suites: PSK\n"
+        with patch.object(omega, "run") as run:
+            run.return_value.stdout = output
+            self.assertEqual(self.send("scan")["results"][0]["ssid"], "Test")
+        calls = [c.args for c in run.call_args_list]
+        self.assertEqual([c[0] for c in calls], ["ip", "ip", "iw", "ip", "ip"])
+        self.assertEqual(
+            calls[0][3:], (omega.WLAN.name, "address", "02:11:22:33:44:d5")
+        )
+        self.assertEqual(calls[-1][3:], ("wlan0", "address", "00:11:22:33:44:55"))
+        self.assertTrue(all("ap0" not in c for c in calls))
+        self.assertEqual((ap / "flags").read_text(), "0x1003")
+
+    def test_scan_failure_leaves_station_down(self):
+        self.make_interfaces()
+        busy = subprocess.CalledProcessError(
+            1, ["iw"], stderr="command failed: Device or resource busy (-16)"
+        )
+        with (
+            patch.object(
+                omega, "run", side_effect=[None, None, busy, busy, busy, None, None]
+            ) as run,
+            patch.object(omega_network.time, "sleep"),
+            self.assertRaisesRegex(RuntimeError, "busy"),
+        ):
+            self.send("scan")
+        self.assertEqual(run.call_args_list[-2].args[-1], "down")
+        self.assertEqual(run.call_args_list[-1].args[-1], "00:11:22:33:44:55")
+
+    def test_scan_failure_before_up_restores_address(self):
+        self.make_interfaces()
+        denied = subprocess.CalledProcessError(
+            2, ["ip"], stderr=b"Name not unique on network"
+        )
+        with (
+            patch.object(omega, "run", side_effect=[None, denied, None]) as run,
+            self.assertRaisesRegex(RuntimeError, "same address"),
+        ):
+            self.send("scan")
+        self.assertEqual(run.call_count, 3)
+        self.assertEqual(run.call_args.args[-1], "00:11:22:33:44:55")
+
+    def test_connected_station_never_reconfigured(self):
+        self.make_interfaces(flags="0x1003", distinct=True)
+        with patch.object(omega, "run") as run:
+            run.return_value.stdout = ""
+            self.assertEqual(self.send("scan"), {"results": []})
+        self.assertEqual(run.call_count, 1)
+        self.assertEqual(run.call_args.args[:5], ("iw", "dev", "wlan0", "scan", "freq"))
+        self.assertEqual(
+            list(map(int, run.call_args.args[5:])), list(range(2412, 2463, 5))
+        )
+
+    def test_missed_scan_event_uses_only_recent_results(self):
+        self.make_interfaces()
+        sample = "BSS sample\n\tfreq: 2437\n\tsignal: -55 dBm\n\tSSID: Nearby\n"
+        dump = (
+            sample
+            + "\tlast seen: 2048 ms ago\n"
+            + sample.replace("Nearby", "Old")
+            + "\tlast seen: 9021 ms ago\n"
+            + sample.replace("Nearby", "No timestamp")
+        )
+        timeout = subprocess.TimeoutExpired(["iw"], 7)
+        response = subprocess.CompletedProcess(["iw"], 0, stdout=dump)
+        with (
+            patch.object(
+                omega, "run", side_effect=[None, None, timeout, response, None, None]
+            ) as run,
+            patch.object(omega_network.time, "monotonic", side_effect=[12, 19]),
+        ):
+            results = self.send("scan")["results"]
+        self.assertEqual([r["ssid"] for r in results], ["Nearby"])
+        self.assertEqual(run.call_args_list[3].args[-2:], ("scan", "dump"))
+        self.assertEqual(run.call_args_list[-2].args[-1], "down")
+        self.assertEqual(run.call_args.args[-1], "00:11:22:33:44:55")
+
+    def test_new_ap_uses_an_unused_address(self):
+        ap = self.make_interfaces()
+        sibling = ap.parent / "lan0"
+        sibling.mkdir()
+        (sibling / "address").write_text("02:11:22:33:44:d5\n")
+        (ap / "flags").write_text("0x1002")
+        with patch.object(omega, "run") as run:
+            omega_network.unique_address(omega, ap, omega.WLAN)
+        self.assertEqual(
+            run.call_args.args[3:], ("ap0", "address", "02:11:22:33:44:d4")
+        )
+
+    def test_overview_contains_no_passwords(self):
+        self.send("add", "Office", password="sample-one")
+        self.send("add", "Local", password="sample-two", role="ap")
+        with patch.object(omega_network.subprocess, "run") as run:
+            run.return_value.stdout = "Not connected."
+            snapshot = self.send("overview")
+        self.assertEqual(snapshot["saved"]["results"][0]["ssid"], "Office")
+        self.assertEqual(snapshot["ap"]["results"][0]["ssid"], "Local")
+        self.assertNotIn("key", json.dumps(snapshot))
+        self.assertNotIn("sample-", json.dumps(snapshot))
+
+    def test_sharing_requires_router_and_non_overlapping_subnet(self):
+        with (
+            patch.object(omega, "connected_channel", return_value=8),
+            patch.object(omega, "run") as run,
+        ):
+            self.assertFalse(omega_network.uplink_ready(omega))
+            run.assert_not_called()
+            (omega.RUN / "station").touch()
+            run.return_value.stdout = '[{"dst":"192.0.2.0/24"}]'
+            self.assertFalse(omega_network.uplink_ready(omega))
+            run.return_value.stdout = '[{"dst":"default"},{"dst":"192.0.2.0/24"}]'
+            self.assertTrue(omega_network.uplink_ready(omega))
+            for network in ("192.168.3.0/24", "192.168.0.0/16", "192.168.3.0/25"):
+                run.return_value.stdout = json.dumps(
+                    [{"dst": "default"}, {"dst": network}]
+                )
+                with self.assertRaisesRegex(RuntimeError, "overlaps"):
+                    omega_network.uplink_ready(omega)
+
+    def test_forwarding_scoped_and_restored(self):
+        tree = omega.RUN / "conf"
+        for name, value in (("ap0", "0"), ("wlan0", "1"), ("lan0", "0")):
+            (tree / name).mkdir(parents=True)
+            (tree / name / "forwarding").write_text(value + "\n")
+
+        def flags():
+            return [
+                omega.read(tree / n / "forwarding") for n in ("ap0", "wlan0", "lan0")
+            ]
+
+        with (
+            patch.object(omega_network, "FORWARDING", tree),
+            patch.object(omega, "run") as run,
+        ):
+            omega_network.start_sharing(omega)
+            self.assertEqual(flags(), ["1", "1", "0"])
+            rules = run.call_args.kwargs["input"]
+            self.assertIn('iifname "ap0" oifname "wlan0"', rules)
+            self.assertIn("counter masquerade", rules)
+            self.assertNotIn("flush ruleset", rules)
+            self.assertNotIn("omegapi_ssh", rules)
+            omega_network.stop_sharing(omega)
+            self.assertEqual(flags(), ["0", "1", "0"])
+            self.assertFalse((omega.RUN / "sharing.json").exists())
+            run.assert_called_with("nft", "delete", "table", "ip", "omegapi_share")
+
+    def test_dhcp_advertises_gateway_and_dns_only_for_shared_network(self):
+        with patch.object(omega, "run") as run, patch.object(omega, "wait_for"):
+            omega_network.start_dhcp(omega, False)
+            self.assertIn("--port=0", run.call_args.args)
+            self.assertIn("--dhcp-option=3", run.call_args.args)
+            self.assertIn("--dhcp-option=6", run.call_args.args)
+            omega_network.start_dhcp(omega, True)
+            self.assertNotIn("--port=0", run.call_args.args)
+            self.assertIn("--dhcp-option=3,192.168.3.1", run.call_args.args)
+            self.assertIn("--dhcp-option=6,192.168.3.1", run.call_args.args)
+            self.assertIn("--interface=ap0", run.call_args.args)
+
+    def test_local_dhcp_returns_if_shared_dns_fails(self):
+        with (
+            patch.object(omega_network, "uplink_ready", return_value=True),
+            patch.object(omega_network, "start_sharing"),
+            patch.object(omega_network, "stop_sharing") as disable,
+            patch.object(
+                omega_network, "start_dhcp", side_effect=[OSError("busy"), None]
+            ) as dhcp,
+            patch.object(omega, "stop") as stop,
+        ):
+            self.assertFalse(omega_network.start_services(omega))
+        stop.assert_called_once_with("dnsmasq")
+        disable.assert_called_once_with(omega)
+        self.assertEqual([c.args[1] for c in dhcp.call_args_list], [True, False])
+
+    def test_escaped_wifi_names_are_decoded(self):
+        self.assertEqual(omega_network.decode_ssid(r"Caf\xc3\xa9_#1"), "Café_#1")
+        self.assertIsNone(omega_network.decode_ssid(r"x\x00y"))
+        omega.check_ssid("Café #1!")
+        with self.assertRaises(ValueError):
+            omega.check_ssid("ế" * 11)

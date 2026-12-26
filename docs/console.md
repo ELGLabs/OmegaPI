@@ -1,6 +1,6 @@
 # OmegaPI Console
 
-Open a browser on the Omega’s own Wi-Fi. The console works without an Internet connection. Current images include the web apps and CLI. If you already run v0.3 on a Persistent card, [install just the console](#update-a-v03-persistent-card).
+Open a browser on the Omega’s own Wi-Fi. The console works without an Internet connection. Current images include the web apps and CLI. If you already run v0.3 or v0.4.1 on a Persistent card, [update just the console and CLI](#update-a-persistent-card).
 
 ## Sign in
 
@@ -10,13 +10,26 @@ Open a browser on the Omega’s own Wi-Fi. The console works without an Internet
 
 HTTP redirects to HTTPS. Both listeners bind to the board’s own access point (`ap0`). The shell and web sessions are separate. The console signs out after 15 minutes of inactivity or one hour in total. Sign out before leaving the browser. A new RAM boot creates a new certificate and loses changes.
 
+## Share your router’s Internet connection
+
+1. Open **Wi-Fi → Scan networks**. Choose a 2.4 GHz WPA2 network on channels 1–11. Enter its passphrase and select **Save network**.
+2. Select **Apply changes → Restart Wi-Fi**. Saving alone leaves the current connection in place. Applying closes web and SSH sessions.
+3. Rejoin **Omega-XXXX** when it comes back. It follows your router’s channel. Open **Wi-Fi** to check the router name and **Internet sharing**. If the router is unavailable, you can still use the local console once the Omega finishes trying the saved networks.
+
+From UART, run `wifi reload` to apply a saved network or `wifi status` to check it. Use a router subnet that does not overlap `192.168.3.0/24`. Sharing gives devices on the Omega access to the upstream network. Change the default AP passphrase before joining a router.
+
+### If a phone reports a connection error
+
+- For **Failed to fetch**, stay on the Omega Wi-Fi even if Android reports no Internet. Open the [console](https://192.168.3.1/OnionOS/) in Chrome and use **Retry connection**. Check whether a save or pin change took effect before repeating it.
+- If local apps work but sites do not load, reconnect to renew the DHCP lease. Run `iw dev wlan0 link` over UART to check the upstream signal. On a custom board, check the 2.4 GHz antenna with power off.
+
 ## Apps
 
 | App | What you can do |
 | --- | --- |
 | Terminal | Sign in at the Debian prompt. Use the normal Debian shell. Type `exit` when done. Closing the app ends the terminal. |
 | Files & Editor | Create, upload, download, rename and remove files under `/root/OmegaPI`. Edit UTF-8 text up to 256 KiB. Upload and download up to 1 MiB per file. Use SFTP for larger transfers. |
-| Wi-Fi | Scan, save and prioritize routers on a Persistent card. Set the AP name, passphrase and preferred channel. **Apply changes** disconnects Wi-Fi, SSH and the web console. |
+| Wi-Fi | Scan on both images. Save and prioritize routers on a Persistent card. Set the AP name, passphrase and preferred channel. **Apply changes** disconnects Wi-Fi, SSH and the web console. |
 | GPIO Tool and PWM Control | Read GPIOs or explicitly change a pin, LED, mux or PWM channel. Check the connected circuit before driving outputs. |
 | Arduino Dock | Check UART availability, reset the ATmega328P or read its signature. The last two actions interrupt the sketch. Use [the CLI](peripherals.md#arduino-dock-2) for serial monitoring and programming. |
 | System and Settings | Check storage, memory, uptime, devices and setup instructions. |
@@ -37,7 +50,7 @@ wifisetup --no-reload priority -ssid "Home" -move top
 wifi reload
 ```
 
-Enter the passphrase at the hidden prompt. The legacy `-password` flag exposes its argument in history and process listings. Use `--password-stdin` with a pipe for scripts. WPA2 Personal on 2.4 GHz channels 1–11 is supported. A saved network name can contain up to 32 ASCII letters, digits, spaces, dots, underscores or hyphens. Up to 12 routers can be saved. If a router is missing, boot may take longer while the Omega tries other saved networks.
+Enter the passphrase at the hidden prompt. The legacy `-password` flag exposes its argument in history and process listings. Use `--password-stdin` with a pipe for scripts. WPA2 Personal on 2.4 GHz channels 1–11 is supported. A network name can contain up to 32 bytes of printable UTF-8 text. Up to 12 routers can be saved. If a router is missing, boot may take longer while the Omega tries other saved networks.
 
 | Task | Command |
 | --- | --- |
@@ -55,11 +68,11 @@ Enter the passphrase at the hidden prompt. The legacy `-password` flag exposes i
 
 GPIO19 is reserved for Arduino reset. Use Debian `apt` for packages. OpenWrt `uci`, `ubus`, `opkg` and flash upgrades are not part of Debian. See [hardware commands](peripherals.md) for the native equivalents.
 
-## Update a v0.3 Persistent card
+## Update a Persistent card
 
-This application update keeps the current SD partitions, U-Boot, kernel, passwords, host keys and Wi-Fi profiles. It requires an unmodified v0.3 `omega`, Debian 12 mipsel and 32 MiB free. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. The previous command is saved in `/var/backups/omegapi/`.
+This application update keeps the current SD partitions, U-Boot, kernel, passwords, host keys and Wi-Fi profiles. Use it on a stock v0.3.0 or v0.4.1 Persistent card with 32 MiB free. Save open work first. Updating the console closes web sessions, including Terminal. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. It backs up the files it replaces under `/var/backups/omegapi/`. The installer restores them if the new console fails to start.
 
-1. In the [v0.4.1 release](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.4.1), download **OmegaPI-console.tar.xz** and **SHA256SUMS**. In the download folder on your computer, verify the archive and copy it over the board’s Wi-Fi.
+1. In the [v0.4.2 release](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.4.2), download **OmegaPI-console.tar.xz** and **SHA256SUMS**. In the download folder on your computer, verify the archive and copy it over the board’s Wi-Fi.
 
    ```sh
    grep '  OmegaPI-console.tar.xz$' SHA256SUMS | shasum -a 256 -c -

@@ -32,7 +32,7 @@ ip netns exec peer python3 /tmp/console-peer.py
 awk '{print "192.168.3.1", $1, $2}' /etc/ssh/ssh_host_ed25519_key.pub >/run/peer-hosts
 test "$(stat -c %a /etc/ssh/ssh_host_ed25519_key)" = 600
 # Reproduce first boot via SSH after testing the mandatory serial change.
-# This VM has no external NIC. Only the two virtual radios are connected.
+# This VM has no external NIC. Only the virtual radios are connected.
 printf '%s\n' 'root:onioneer' | chpasswd
 passwd -e root >/dev/null
 remote() {
@@ -67,4 +67,45 @@ test ! -f /run/omegapi/sshd.pid
 test -z "$(ss -H -ltn 'sport = :22')"
 test ! -e /run/omegapi-web/ready
 test -z "$(ss -H -ltn 'sport = :443')"
+echo SHARING-TEST
+# A third hwsim radio supplies a private, isolated router and DNS service.
+ip netns add router
+iw phy phy2 set netns name router
+ip netns exec router ip link set lo up
+ip netns exec router ip link set wlan2 name uplink
+cat >/tmp/upstream.conf <<'UPSTREAM'
+interface=uplink
+driver=nl80211
+ssid=OmegaPI-upstream
+hw_mode=g
+channel=8
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=test-upstream
+UPSTREAM
+ip netns exec router hostapd -B /tmp/upstream.conf
+ip netns exec router ip addr add 192.0.2.1/24 dev uplink
+ip netns exec router ip addr add 198.51.100.1/32 dev lo
+ip netns exec router dnsmasq --conf-file=/dev/null --interface=uplink --bind-interfaces \
+    --no-resolv --address=/router.example/198.51.100.1 --pid-file=/tmp/upstream.pid \
+    --dhcp-range=192.0.2.10,192.0.2.19,255.255.255.0,1h --dhcp-leasefile=/tmp/upstream.leases
+printf '%s\n' test-upstream | omega wifi connect OmegaPI-upstream --password-stdin
+ip -4 route show default dev wlan0 | grep -F 192.0.2.1
+printf '%s\n' test-downstream | omega wifi ap OmegaPI-downstream --password-stdin
+iw dev ap0 info | grep -F 'channel 8 '
+test -f /run/omegapi/sharing.json
+omega-web status
+mkdir -p /etc/netns/peer
+echo 'nameserver 192.168.3.1' >/etc/netns/peer/resolv.conf
+printf '%s\n' test-downstream | ip netns exec peer python3 /tmp/peer.py wifi connect OmegaPI-downstream --password-stdin
+ip netns exec peer ip -4 route show default dev wlan0 | grep -F 192.168.3.1
+ip netns exec peer ping -c 2 -W 5 198.51.100.1
+ip netns exec peer getent ahostsv4 router.example | grep -F 198.51.100.1
+nft list table ip omegapi_share | grep -E 'counter packets [1-9][0-9]* bytes [0-9]+ masquerade'
+ip netns exec peer python3 /tmp/peer.py wifi disconnect
+omega wifi disconnect
+test ! -f /run/omegapi/sharing.json
+test "$(cat /proc/sys/net/ipv4/conf/wlan0/forwarding)" = 0
+if nft list table ip omegapi_share 2>/dev/null; then exit 1; fi
 echo RADIO-PASS

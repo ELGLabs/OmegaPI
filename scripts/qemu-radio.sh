@@ -1,5 +1,5 @@
 #!/bin/bash
-# Add two mac80211_hwsim radios to the guest's test-only initrd.
+# Add the Omega, a client and an upstream router to the test-only initrd.
 # No real radio, external packet interface or host kernel module is used.
 set -euo pipefail
 cd /work
@@ -10,7 +10,7 @@ cd "$t/ramfs"
 gzip -dc /work/build/test-initrd.gz | cpio -idm --no-absolute-filenames --quiet
 k=$(ls "$t/modules/lib/modules")
 depmod -b "$t/modules" "$k"
-for module in nf_tables ctr ecb ghash_generic ccm cmac gcm mac80211_hwsim; do
+for module in nf_tables nft_ct nft_chain_nat nft_nat nft_masq ctr ecb ghash_generic ccm cmac gcm mac80211_hwsim; do
     modprobe -d "$t/modules" -S "$k" --show-depends "$module"
 done | awk '/^insmod / && !seen[$2]++ {print $2}' >"$t/radio"
 sed -i '/^exec \/early-init/d' init
@@ -20,7 +20,7 @@ while read -r path; do
     cp "$path" lib/
     name=$(basename "$path")
     opts=
-    if [[ $name = mac80211_hwsim.ko ]]; then opts="radios=2"; fi
+    if [[ $name = mac80211_hwsim.ko ]]; then opts="radios=3"; fi
     echo "insmod /lib/$name $opts || echo RADIO-ERROR-$name" >>init
 done <"$t/radio"
 echo 'exec /early-init' >>init

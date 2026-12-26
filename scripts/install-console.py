@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Install only the console, CLI and their Python dependencies on v0.3."""
+"""Install the console and CLI on a stock OmegaPI v0.3 or v0.4 card."""
 
 import argparse
 import fcntl
@@ -81,6 +81,43 @@ def verify_layout(base):
     return sorted(files, key=lambda r: r == HW)
 
 
+def existing_install(files, root=Path("/"), base=BASE):
+    """Match the entire previous payload, including the command aliases."""
+    old = root / HW
+    require(old.is_file() and not old.is_symlink(), "Unknown omega installation")
+    fresh = digest(old) == OLD
+    known = {HW: OLD}
+    if not fresh:
+        known = {}
+        for line in (base / "console-0.4.0.sha256").read_text().splitlines():
+            sha, name = line.split("  ", 1)
+            known[Path(name)] = sha
+        require(known.get(HW) == digest(old), "Unknown or modified omega version")
+        require(known.keys() <= set(files), "Missing files from previous release")
+    changes = []
+    for rel in files:
+        src = base / "files" / rel
+        dst = root / rel
+        require(dst.parent.resolve() == dst.parent, "Unexpected redirected directory")
+        if rel in known:
+            require(
+                dst.is_file() and not dst.is_symlink() and digest(dst) == known[rel],
+                f"Missing or modified file: {dst}",
+            )
+            if digest(src) == known[rel]:
+                continue
+        elif not fresh and src.is_symlink():
+            require(
+                dst.is_symlink() and os.readlink(dst) == os.readlink(src),
+                f"Unexpected command link: {dst}",
+            )
+            continue
+        else:
+            require(not dst.exists() and not dst.is_symlink(), f"Would overwrite {dst}")
+        changes.append(rel)
+    return changes, known
+
+
 def preflight():
     require(os.geteuid() == 0, "Run as root")
     require(
@@ -102,20 +139,10 @@ def preflight():
         Path("/usr/local/sbin/omega").resolve() == Path("/") / HW,
         "Unknown omega installation",
     )
-    require(Path("/usr/local/sbin/omega-ssh").is_file(), "Missing v0.3 SSH setup")
+    require(Path("/usr/local/sbin/omega-ssh").is_file(), "Missing OmegaPI SSH setup")
     require(not Path("/etc/omegapi-first-login").exists(), "Finish first boot first")
     subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], check=True, cwd=BASE)
-    files = verify_layout(BASE)
-    for rel in files:
-        dst = Path("/") / rel
-        require(dst.parent.resolve() == dst.parent, "Unexpected redirected directory")
-        if rel == HW:
-            require(
-                dst.is_file() and not dst.is_symlink() and digest(dst) == OLD,
-                "Existing omega is modified or already upgraded",
-            )
-        else:
-            require(not dst.exists() and not dst.is_symlink(), f"Would overwrite {dst}")
+    files, known = existing_install(verify_layout(BASE))
     packages = []
     names = set()
     for deb in sorted((BASE / "packages").glob("*.deb")):
@@ -134,7 +161,7 @@ def preflight():
         if status.returncode != 0 or status.stdout != "installed":
             packages.append(str(deb))
     require(names == DEPS, "Missing dependencies")
-    return files, packages
+    return files, packages, known
 
 
 def replace(src, dst):
@@ -156,18 +183,37 @@ def replace(src, dst):
         tmp.unlink(missing_ok=True)
 
 
-def install(files, packages):
+def backup(files, known, root=Path("/")):
     os.umask(0o022)
     BACKUPS.mkdir(parents=True, mode=0o700, exist_ok=True)
     require(
-        not BACKUPS.is_symlink() and BACKUPS.stat().st_uid == 0,
+        BACKUPS.resolve() == BACKUPS
+        and BACKUPS.stat().st_uid == os.geteuid()
+        and not BACKUPS.stat().st_mode & 0o022,
         "Invalid backup directory",
     )
     saved = Path(tempfile.mkdtemp(dir=BACKUPS, prefix="before-console-"))
-    old = saved / "omegapi_hw.py"
-    shutil.copy2(Path("/") / HW, old)
-    require(digest(old) == OLD, "Backup mismatch")
-    print("Previous omega saved in", saved, flush=True)
+    for rel in files:
+        if rel in known:
+            dst = saved / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(root / rel, dst)
+            require(digest(dst) == known[rel], f"Backup mismatch: {rel}")
+    os.sync()
+    return saved
+
+
+def restore(restored, saved, root=Path("/")):
+    for rel in reversed(restored):
+        if (saved / rel).is_file():
+            replace(saved / rel, root / rel)
+        else:
+            (root / rel).unlink(missing_ok=True)
+
+
+def install(files, packages, known):
+    saved = backup(files, known)
+    print("Previous application files saved in", saved, flush=True)
     if packages:
         subprocess.run(["dpkg", "-i", *packages], check=True)
     require(not query("dpkg", "--audit"), "Incomplete dependencies")
@@ -182,11 +228,21 @@ def install(files, packages):
         check=True,
     )
     restored = []
+    was_running = (
+        WEB.exists()
+        and subprocess.run([str(WEB), "status"], stdout=subprocess.DEVNULL).returncode
+        == 0
+    )
+    if was_running:
+        subprocess.run([str(WEB), "stop"], check=True)
     try:
         for rel in files:
             dst = Path("/") / rel
-            replace(BASE / "files" / rel, dst)
-            restored.append(dst)
+            src = BASE / "files" / rel
+            replace(src, dst)
+            restored.append(rel)
+            if not src.is_symlink():
+                require(digest(dst) == digest(src), f"Install mismatch: {dst}")
         for name, command in [
             ("omega", "--help"),
             ("wifisetup", "--help"),
@@ -204,16 +260,14 @@ def install(files, packages):
             print("No active AP. The console will start with the Omega access point.")
         os.sync()
     except BaseException:
-        if WEB in restored:
+        if WEB.exists():
             subprocess.run([str(WEB), "stop"], check=False)
-        for target in reversed(restored):
-            if target == Path("/") / HW:
-                replace(old, target)
-            else:
-                target.unlink(missing_ok=True)
+        restore(restored, saved)
         os.sync()
+        if was_running:
+            subprocess.run([str(WEB), "start"], check=True, timeout=130)
         print(
-            "Previous omega restored. Installed Python libraries remain available.",
+            "Previous application files restored. Installed Python libraries remain available.",
             file=sys.stderr,
         )
         raise
@@ -232,10 +286,10 @@ def main():
     os.umask(0o077)
     with open("/run/omegapi-console-update.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        files, packages = preflight()
+        files, packages, known = preflight()
         print("OMEGAPI-CONSOLE-CHECK-OK", flush=True)
         if not args.check:
-            install(files, packages)
+            install(files, packages, known)
 
 
 if __name__ == "__main__":

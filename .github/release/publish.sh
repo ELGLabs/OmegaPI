@@ -75,7 +75,7 @@ else
 fi
 console_note=''
 if [[ "$tag" != v0.1.0 ]]; then
-    console_note="**Web console** — After changing the root password, run \`omega-web fingerprint\` in SSH and compare the certificate at https://192.168.3.1/. [Console, Terminal, Files and an in-place update for v0.3](https://github.com/$GH_REPO/blob/$tag/docs/console.md)."
+    console_note="**Web console** — After changing the root password, run \`omega-web fingerprint\` in SSH and compare the certificate at https://192.168.3.1/. [Wi-Fi sharing, Terminal, Files and an in-place update for v0.3.0 and v0.4.1](https://github.com/$GH_REPO/blob/$tag/docs/console.md)."
 fi
 guide="https://github.com/$GH_REPO/blob/$docs_ref/docs/install.md"
 download="https://github.com/$GH_REPO/releases/download/$tag"

@@ -293,11 +293,12 @@ def arduino(args):
 def check_ssid(ssid):
     if (
         not isinstance(ssid, str)
-        or not re.fullmatch(r"[A-Za-z0-9_. -]{1,32}", ssid)
+        or not ssid.isprintable()
+        or len(ssid.encode("utf-8")) > 32
         or not ssid.strip()
     ):
         raise ValueError(
-            "Use a 1..32 character SSID with letters, numbers, spaces, . _ -"
+            "Use a printable Wi-Fi name of 1 to 32 UTF-8 bytes"
         )
 
 
@@ -511,6 +512,7 @@ def down_ap():
         run(str(web), "stop")
     stop("sshd")
     stop("dnsmasq")
+    omega_network.stop_sharing(sys.modules[__name__])
     stop("hostapd")
     interface = Path("/sys/class/net/ap0")
     if interface.exists():
@@ -590,6 +592,9 @@ def start_ap(args, key):
     run("iw", "dev", "wlan0", "interface", "add", "ap0", "type", "__ap")
     (RUN / "ap").touch()
     try:
+        # mt76 can initially reuse the station address for new virtual APs.
+        # Select a different AP address before hostapd starts, never mid-session.
+        omega_network.unique_address(sys.modules[__name__], WLAN.parent / "ap0", WLAN)
         conf = config(
             "hostapd.conf",
             f"""interface=ap0
@@ -610,22 +615,11 @@ ap_isolate=1
         )
         run("hostapd", "-B", "-P", str(RUN / "hostapd.pid"), conf)
         run("ip", "addr", "add", AP_ADDRESS + "/24", "dev", "ap0")
-        run(
-            "dnsmasq",
-            "--conf-file=/dev/null",
-            "--port=0",
-            "--interface=ap0",
-            "--bind-interfaces",
-            "--except-interface=lo",
-            "--dhcp-range=192.168.3.100,192.168.3.150,255.255.255.0,1h",
-            "--dhcp-option=3",
-            "--dhcp-option=6",
-            "--dhcp-leasefile=/run/omegapi/leases",
-            "--pid-file=/run/omegapi/dnsmasq.pid",
-        )
-        wait_for(lambda: daemon_pid("dnsmasq") and daemon_pid("hostapd"), "AP failed")
+        wait_for(lambda: daemon_pid("hostapd"), "AP failed")
+        shared = omega_network.start_services(sys.modules[__name__])
         config("ap-ssid", args.ssid + "\n")
-        print(f"WPA2 AP {args.ssid} on channel {channel}, {AP_ADDRESS}/24, DHCP, local only")
+        mode = "Internet sharing via wlan0" if shared else "local only"
+        print(f"WPA2 AP {args.ssid} on channel {channel}, {AP_ADDRESS}/24, DHCP, {mode}")
     except BaseException:
         down_ap()
         raise
@@ -712,6 +706,7 @@ def wifi(args):
         run("iw", "dev")
         run("iw", "dev", "wlan0", "link")
         print(f"SSH: ssh root@{AP_ADDRESS}" if daemon_pid("sshd") else "SSH: stopped")
+        print("Internet sharing:", "via wlan0" if (RUN / "sharing.json").exists() else "off")
         return
     if args.mode == "ap-stop":
         down_ap()

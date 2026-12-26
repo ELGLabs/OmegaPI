@@ -87,6 +87,11 @@ def main():
     api("login", user="root", password=key)
     assert api("status")["debian"].startswith("12.")
     assert api("wifi", action="status")["ap"].startswith("Omega-")
+    overview = api("wifi", action="overview")
+    assert overview["status"]["ap"].startswith("Omega-")
+    assert overview["ap"]["results"][0]["ssid"] == overview["status"]["ap"]
+    assert isinstance(api("wifi", action="scan")["results"], list)
+    assert api("wifi", action="status")["ap"] == overview["status"]["ap"]
     assert 14 in api("hardware")["pins"]
     api("mkdir", path="hello")
     rev = api("save", path="hello/demo", text="Bookworm")["revision"]

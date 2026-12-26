@@ -152,13 +152,13 @@ For intentional ISP programming, see `omega arduino flash --help`. A write requi
 OmegaPI follows Onion's [AP naming and addressing](https://documentation.onioniot.com/omega2-docs/networking/wifi/), [initial Wi-Fi passphrase](https://docs.onion.io/omega2-docs/first-time-setup-command-line.html) and [SSH login](https://documentation.onioniot.com/omega2-docs/quickstart/connecting-with-ssh/). See [first boot](install.md#first-boot) for the exact prompts.
 
 - Join `Omega-XXXX` on 2.4 GHz. The suffix is the last four hexadecimal digits of `wlan0`’s MAC in uppercase.
-- `ap0` uses WPA2-PSK/CCMP on channel 6 by default. Clients are isolated. DHCP leases `192.168.3.100` through `192.168.3.150`. Internet sharing is off.
+- `ap0` uses WPA2-PSK/CCMP on channel 6 by default. Clients are isolated. DHCP leases `192.168.3.100` through `192.168.3.150`. When a saved router supplies a default route on `wlan0`, the Omega shares it with clients on `ap0` using IPv4 NAT. Clients get `192.168.3.1` as their gateway and DNS server. Without an upstream route the AP stays local.
 - SSH accepts `root` on `192.168.3.1:22` via `ap0` only. A separate nftables rule rejects access to this socket through any other interface. SSH forwarding is disabled.
 - Run `omega wifi passwd` and enter a new 8–63 character printable ASCII passphrase twice. Reconnect after the AP restarts. Persistent saves it automatically. To change your Debian password later, run `passwd`.
 
 ### Connect the Omega to a router
 
-Use **UART0** for these commands. Stopping the AP also stops its SSH listener. Pick an upstream network outside `192.168.3.0/24`.
+For the web setup, see [Share your router’s Internet connection](console.md#share-your-routers-internet-connection). Use **UART0** for these commands. Stopping the AP also stops its SSH listener. Pick an upstream network outside `192.168.3.0/24`.
 
 ```sh
 omega wifi status
