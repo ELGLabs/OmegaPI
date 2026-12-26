@@ -1,12 +1,12 @@
 #!/bin/bash
 # Redistribute the two unmodified Ralink images together with their notice.
 set -euo pipefail
+source_dir=$(cd "$(dirname "$0")/firmware" && pwd)
 mkdir -p build/firmware
 cd build/firmware
-rev=8ff5a5a13ace9dc7156bd53644243b30d9ef7df9
+# OpenWrt mt76 at 8ff5a5a13ace9dc7156bd53644243b30d9ef7df9.
 while read -r sha file; do
-    test -s "$file" || curl --retry 4 -fsSL \
-        "https://raw.githubusercontent.com/openwrt/mt76/$rev/firmware/$file" -o "$file"
+    cp "$source_dir/$file" "$file"
     printf '%s  %s\n' "$sha" "$file" | shasum -a 256 -c -
 done <<'HASHES'
 77c0eb6b7915fdb17b328c1eff3d2074bff2025e88603ac59e01ffc07ba0b541 LICENSE

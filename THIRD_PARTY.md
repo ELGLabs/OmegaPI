@@ -13,7 +13,7 @@ The [OmegaPI U-Boot fork](https://github.com/ELGLabs/omega2-bootloader) builds o
 
 ## Wireless firmware
 
-The build downloads the unmodified Ralink/MediaTek `mt7628_e1.bin` and `mt7628_e2.bin` files from [OpenWrt mt76](https://github.com/openwrt/mt76/tree/8ff5a5a13ace9dc7156bd53644243b30d9ef7df9/firmware). The [binary redistribution license](https://github.com/openwrt/mt76/blob/8ff5a5a13ace9dc7156bd53644243b30d9ef7df9/firmware/LICENSE) applies separately. Keep `LICENSE.ralink` with the images. This notice also ships inside the initramfs and at `/usr/share/doc/omegapi/LICENSE.ralink` on Debian. Upstream firmware is not distributed under the project's GPL license. Calibration data comes from the target board at runtime and is not included.
+The [build inputs](scripts/firmware/) include the unmodified Ralink/MediaTek `mt7628_e1.bin` and `mt7628_e2.bin` files from [OpenWrt mt76](https://github.com/openwrt/mt76/tree/8ff5a5a13ace9dc7156bd53644243b30d9ef7df9/firmware). The [binary redistribution license](https://github.com/openwrt/mt76/blob/8ff5a5a13ace9dc7156bd53644243b30d9ef7df9/firmware/LICENSE) applies separately. Keep `LICENSE.ralink` with the images. This notice also ships inside the initramfs and at `/usr/share/doc/omegapi/LICENSE.ralink` on Debian. Upstream firmware is not distributed under the project's GPL license. Calibration data comes from the target board at runtime and is not included.
 
 The OpenWrt board description and [Onion Arduino Dock 2 configuration](https://github.com/OnionIoT/arduino-dock/tree/master/arduino-dock-2) document the hardware wiring.
 

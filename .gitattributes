@@ -1,1 +1,4 @@
 * text=auto eol=lf
+# Preserve the vendor firmware and redistribution notice byte for byte.
+scripts/firmware/*.bin binary
+scripts/firmware/LICENSE -text whitespace=-blank-at-eol
