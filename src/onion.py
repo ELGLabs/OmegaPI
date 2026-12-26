@@ -7,14 +7,18 @@ import json
 import os
 import platform
 import re
+import socket
 import subprocess
 import sys
 import tempfile
+import urllib.request
 from pathlib import Path
 from zoneinfo import available_timezones
 
 OMEGA = "/usr/local/sbin/omega"
 VERSION = "0.5.0"
+ETC = Path("/etc")
+RELEASES = "https://api.github.com/repos/ELGLabs/OmegaPI/releases/latest"
 
 
 def device():
@@ -39,6 +43,74 @@ def configure_zone(zone):
         os.replace(label, "/etc/timezone")
 
 
+def configure_hostname(name):
+    if not isinstance(name, str) or not re.fullmatch(
+        r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?", name
+    ):
+        raise ValueError("Use 1–63 letters, digits or internal hyphens.")
+    previous = socket.gethostname()
+    hosts = ETC / "hosts"
+    hostname = ETC / "hostname"
+    if hosts.is_symlink() or hostname.is_symlink():
+        raise ValueError("Expected regular Debian hostname files")
+    lines = hosts.read_text().splitlines()
+    found = False
+    for i, line in enumerate(lines):
+        if line.split()[:1] == ["127.0.1.1"]:
+            fields, mark, comment = line.partition("#")
+            aliases = [v for v in fields.split()[2:] if v not in (name, previous)]
+            lines[i] = " ".join(["127.0.1.1", name, *aliases]) + (
+                " #" + comment if mark else ""
+            )
+            found = True
+    if not found:
+        lines.append("127.0.1.1 " + name)
+    with tempfile.TemporaryDirectory(dir=ETC) as td:
+        stage = Path(td)
+        for dest, body in ((hostname, name + "\n"), (hosts, "\n".join(lines) + "\n")):
+            tmp = stage / dest.name
+            tmp.write_text(body)
+            tmp.chmod(0o644)
+        original = stage / "original"
+        original.write_bytes(hostname.read_bytes())
+        original.chmod(0o644)
+        socket.sethostname(name.encode("ascii"))
+        try:
+            os.replace(stage / "hostname", hostname)
+            os.replace(stage / "hosts", hosts)
+        except OSError:
+            socket.sethostname(previous.encode("ascii"))
+            os.replace(original, hostname)
+            raise
+    return name
+
+
+def release_info():
+    """Compare the public release version. Never start an installation."""
+    req = urllib.request.Request(
+        RELEASES,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "OmegaPI/" + VERSION,
+        },
+    )
+    with urllib.request.urlopen(req, timeout=10) as response:
+        body = response.read(262145)
+    if len(body) > 262144:
+        raise ValueError("Release metadata too large")
+    data = json.loads(body)
+    tag = data.get("tag_name") if isinstance(data, dict) else None
+    if not isinstance(tag, str) or not re.fullmatch(r"v\d{1,5}\.\d{1,5}\.\d{1,5}", tag):
+        raise ValueError("Unexpected OmegaPI release version")
+    latest = tuple(map(int, tag[1:].split(".")))
+    return {
+        "installed": VERSION,
+        "available": tag[1:],
+        "update": latest > tuple(map(int, VERSION.split("."))),
+        "url": "https://github.com/ELGLabs/OmegaPI/releases/tag/" + tag,
+    }
+
+
 def pwm(values):
     if len(values) not in (2, 3) or values[0] not in ("0", "2", "3"):
         raise ValueError("Use channel 0, 2 or 3. GPIO19 is reserved for the Dock.")
@@ -52,6 +124,14 @@ def pwm(values):
 def main(argv):
     prog = Path(sys.argv[0]).name
     if prog in ("oupgrade", "onion-console"):
+        if (
+            prog == "oupgrade"
+            and argv
+            and all(v in ("-c", "--check", "-u", "--ubus") for v in argv)
+            and any(v in ("-c", "--check") for v in argv)
+        ):
+            print(json.dumps(release_info()))
+            return 0
         if argv in (["-v"], ["--version"], ["version"]) or (
             not argv and prog == "onion-console"
         ):
@@ -76,7 +156,10 @@ def main(argv):
     )
     p.add_argument("-v", "--version", action="version", version="OmegaPI " + VERSION)
     sub = p.add_subparsers(dest="topic", required=True)
-    sub.add_parser("os").add_argument("action", choices=["version", "update"])
+    sub.add_parser("os").add_argument("action", choices=["version", "check", "update"])
+    host = sub.add_parser("hostname")
+    host.add_argument("action", choices=("get", "set"))
+    host.add_argument("name", nargs="?")
     sub.add_parser("ethernet").add_argument("action", choices=["check"])
     sub.add_parser("pwm").add_argument(
         "params", nargs="+", metavar="CHANNEL DUTY HZ | CHANNEL disable"
@@ -95,9 +178,15 @@ def main(argv):
         )
     args = p.parse_args(argv)
     if args.topic == "os":
-        if args.action != "version":
+        if args.action == "update":
             raise ValueError("Use matched OmegaPI releases. No firmware was written.")
-        result = device()
+        result = device() if args.action == "version" else release_info()
+    elif args.topic == "hostname":
+        result = {
+            "hostname": configure_hostname(args.name)
+            if args.action == "set"
+            else socket.gethostname()
+        }
     elif args.topic == "time":
         if args.action == "list":
             zones = sorted(available_timezones())

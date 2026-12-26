@@ -176,7 +176,15 @@ def store(hw, role, entries):
         return
     if role != "station" or len(entries) > LIMIT:
         raise ValueError("Too many profiles")
-    items = [dict(ssid=p.ssid, no_dhcp=p.no_dhcp, key=k) for p, k in entries]
+    items = [
+        dict(
+            ssid=p.ssid,
+            no_dhcp=p.no_dhcp,
+            key=k,
+            **({"disabled": True} if getattr(p, "disabled", False) else {}),
+        )
+        for p, k in entries
+    ]
     for data in items:
         hw.parse_profile(role, data)
     with tempfile.NamedTemporaryFile("w", dir=hw.PROFILES, delete=False) as f:
@@ -351,9 +359,13 @@ def public(role, entries):
         dict(
             ssid=p.ssid,
             encryption="psk2",
-            enabled=True,
+            enabled=not getattr(p, "disabled", False),
             priority=i + 1,
-            **({"channel": p.channel} if role == "ap" else {"dhcp": not p.no_dhcp}),
+            **(
+                {"channel": p.channel, "hidden": getattr(p, "hidden", False)}
+                if role == "ap"
+                else {"dhcp": not p.no_dhcp}
+            ),
         )
         for i, (p, _) in enumerate(entries)
     ]
@@ -369,12 +381,19 @@ def update(hw, req, entries):
         return []
     if role == "ap" and entries and action in ("edit", "info"):
         found = 0
-    if action in ("info", "remove", "priority", "edit") and found is None:
+    if (
+        action in ("info", "remove", "priority", "edit", "enable", "disable")
+        and found is None
+    ):
         raise ValueError("Network not saved")
     if action == "info":
         return [entries[found]]
     if action == "remove":
         entries.pop(found)
+    elif action in ("enable", "disable"):
+        if role != "station":
+            raise ValueError("Use the serial console for AP changes")
+        entries[found][0].disabled = action == "disable"
     elif action == "priority":
         move = req.get("move")
         if role != "station" or move not in ("up", "down", "top", "bottom"):
@@ -406,10 +425,19 @@ def update(hw, req, entries):
             channel = req.get("channel", old[0].channel if old else 6)
             if type(channel) != int or not 1 <= channel <= 11:
                 raise ValueError("Expected channel 1..11")
-            item = argparse.Namespace(ssid=name, channel=channel), key
+            hidden = req.get(
+                "hidden", getattr(old[0], "hidden", False) if old else False
+            )
+            if type(hidden) is not bool:
+                raise ValueError("Expected a boolean hidden setting")
+            item = argparse.Namespace(ssid=name, channel=channel, hidden=hidden), key
         else:
             item = (
-                argparse.Namespace(ssid=name, no_dhcp=old[0].no_dhcp if old else False),
+                argparse.Namespace(
+                    ssid=name,
+                    no_dhcp=old[0].no_dhcp if old else False,
+                    disabled=getattr(old[0], "disabled", False) if old else False,
+                ),
                 key,
             )
         if found is None:
@@ -427,6 +455,8 @@ def restore(hw, stations, ap):
     """One radio. Try known networks in priority order, then restore the AP."""
     error = None
     for profile in stations:
+        if getattr(profile[0], "disabled", False):
+            continue
         try:
             hw.start_client(*profile)
             error = None
@@ -460,10 +490,12 @@ def manage(hw, req):
             ["iw", "dev", "wlan0", "link"], text=True, capture_output=True, timeout=5
         )
         match = re.search(r"^\s*SSID: (.+)$", link.stdout, re.M)
+        signal = re.search(r"^\s*signal:\s*(-?\d+) dBm", link.stdout, re.M)
         name = hw.RUN / "ap-ssid"
         return {
             "persistent": persistent,
             "station": decode_ssid(match[1]) if match else None,
+            "signal": int(signal[1]) if signal else None,
             "sharing": (hw.RUN / "sharing.json").exists() and bool(match),
             "ap": hw.read(name) if name.exists() else None,
             "ssh": bool(hw.daemon_pid("sshd")),

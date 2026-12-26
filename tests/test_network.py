@@ -300,3 +300,32 @@ class Networks(unittest.TestCase):
         omega.check_ssid("Café #1!")
         with self.assertRaises(ValueError):
             omega.check_ssid("ế" * 11)
+
+    def test_disabled_stations_survive_reordering_and_restore(self):
+        self.send("add", "First", password="test-first")
+        self.send("add", "Second", password="test-second")
+        self.send("disable", "First")
+        self.send("priority", "First", move="bottom")
+        self.send("priority", "First", move="top")
+        self.assertEqual(
+            [r["enabled"] for r in self.send("list")["results"]], [False, True]
+        )
+        with patch.object(omega, "start_client") as start:
+            omega_network.restore(omega, omega_network.profiles(omega, "station"), None)
+            start.assert_called_once()
+            self.assertEqual(start.call_args.args[0].ssid, "Second")
+        self.send("remove", "Second")
+        self.assertFalse(self.send("list")["results"][0]["enabled"])
+        self.send("enable", "First")
+        self.assertTrue(self.send("list")["results"][0]["enabled"])
+
+    def test_hidden_ap_without_new_passphrase(self):
+        self.send("add", "Home", role="ap", password="ap-password")
+        before = omega.load_profile("ap")[1]
+        self.send("edit", role="ap", hidden=True)
+        self.assertTrue(self.send("list", role="ap")["results"][0]["hidden"])
+        self.assertEqual(omega.load_profile("ap")[1], before)
+        with self.assertRaises(ValueError):
+            self.send("edit", role="ap", hidden="0")
+        self.send("edit", role="ap", hidden=False)
+        self.assertFalse(self.send("list", role="ap")["results"][0]["hidden"])

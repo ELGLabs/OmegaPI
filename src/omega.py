@@ -383,8 +383,12 @@ def profile_path(role):
 
 def parse_profile(role, data):
     setting = {"ap": "channel", "station": "no_dhcp"}[role]
-    if not isinstance(data, dict) or set(data) != {"key", "ssid", setting}:
+    extras = {"disabled"} if role == "station" else {"hidden"}
+    if not isinstance(data, dict) or set(data) - extras != {"key", "ssid", setting}:
         raise ValueError("Invalid Wi-Fi profile")
+    for flag in extras:
+        if flag in data and type(data[flag]) is not bool:
+            raise ValueError("Expected a boolean Wi-Fi setting")
     key = data["key"]
     if not isinstance(key, str) or not re.fullmatch("[0-9a-f]{64}", key):
         raise ValueError("Invalid saved WPA2 key")
@@ -395,12 +399,16 @@ def parse_profile(role, data):
             raise ValueError("Invalid saved AP channel")
     elif not isinstance(value, bool):
         raise ValueError("Invalid saved DHCP preference")
-    return argparse.Namespace(ssid=data["ssid"], **{setting: value}), key
+    flags = {k: True for k in extras if data.get(k)}
+    return argparse.Namespace(ssid=data["ssid"], **{setting: value}, **flags), key
 
 
 def save_profile(role, args, key):
     setting = {"ap": "channel", "station": "no_dhcp"}[role]
     data = {"ssid": args.ssid, "key": key, setting: getattr(args, setting)}
+    flag = "disabled" if role == "station" else "hidden"
+    if getattr(args,flag,False):
+        data[flag] = True
     parse_profile(role, data)
     check_storage(create=True)
     path = profile_path(role)
@@ -564,7 +572,8 @@ def ap_passwd():
         try:
             restart(updated)
             if persistent:
-                args = argparse.Namespace(ssid=name, channel=int(channel[1]))
+                args = argparse.Namespace(ssid=name, channel=int(channel[1]),
+                    hidden="ignore_broadcast_ssid=1" in conf.splitlines())
                 save_profile("ap", args, key)
         except (OSError, RuntimeError, subprocess.SubprocessError):
             restart(conf)
@@ -601,6 +610,7 @@ def start_ap(args, key):
 driver=nl80211
 ctrl_interface=/run/omegapi/hostapd
 ssid2={args.ssid.encode().hex()}
+ignore_broadcast_ssid={int(getattr(args, "hidden", False))}
 hw_mode=g
 channel={channel}
 wmm_enabled=1
@@ -809,6 +819,7 @@ def parser():
         )
         if mode == "ap":
             item.add_argument("--channel", type=int, choices=range(1, 12), default=6)
+            item.add_argument("--hidden", action="store_true", help="Hide the access point name in scans")
         else:
             item.add_argument("--no-dhcp", action="store_true")
     for mode in ("status", "ap-stop", "disconnect", "profiles", "restore", "boot", "passwd"):
