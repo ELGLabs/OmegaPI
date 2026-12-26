@@ -43,6 +43,11 @@ cat >etc/mosquitto/conf.d/omegapi.conf <<'MQTT'
 listener 1883 127.0.0.1
 allow_anonymous true
 MQTT
+# The Bookworm init script creates a root-owned pidfile before Mosquitto
+# drops privileges. Have the broker write its own pidfile in /run instead.
+sed -i -e '/^  start)/a\    install -d -m755 -o mosquitto -g mosquitto /run/mosquitto' \
+    -e 's/--make-pidfile //g' etc/init.d/mosquitto
+grep -q 'install -d .* /run/mosquitto' etc/init.d/mosquitto
 install -m644 /work/src/sshd_config etc/ssh/sshd_config
 # The Debian postinst ran inside the disposable bootstrap VM. Never ship
 # keys or random state from that machine, including its public host keys.
@@ -68,7 +73,7 @@ for file in regulatory.db regulatory.db.p7s; do
     ln -sfn "/lib/firmware/$file-upstream" "etc/alternatives/$file"
 done
 # Start the daemons together, after provisioning and assigning ap0.
-for script in etc/rc[2345].d/S*{hostapd,dnsmasq,ssh,avahi-daemon,mosquitto}; do
+for script in etc/rc[2345].d/S*{hostapd,dnsmasq,ssh,avahi-daemon}; do
     if [[ -L "$script" ]]; then unlink "$script"; fi
 done
 # A udev persistent interface rule is unnecessary with this built-in DT.
