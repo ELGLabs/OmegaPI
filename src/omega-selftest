@@ -22,7 +22,7 @@ omega --help >/dev/null
 omega arduino --help >/dev/null
 arduino-dock --help >/dev/null
 omega2-ctrl gpiomux --help >/dev/null
-for program in oled-exp relay-exp adc-exp pwm-exp power-dock2 omega-serial omega-camera; do
+for program in oled-exp relay-exp adc-exp pwm-exp power-dock2 qwiic-exp omega-serial omega-camera; do
     "$program" --help >/dev/null
 done
 python3 -B - <<'PY'

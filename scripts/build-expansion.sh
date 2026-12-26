@@ -10,9 +10,9 @@ mkdir -p "$lib" "$headers" "$target/usr/share/doc/omegapi"
 install -m644 src/expansion/include/*.h "$headers/"
 modules="$target/usr/lib/python3/dist-packages/OmegaExpansion"
 mkdir -p "$modules" "$target/usr/local/sbin"
-install -m644 src/OmegaExpansion/{AdcExp,_exp,oledExp,pwmExp,relayExp}.py "$modules/"
+install -m644 src/OmegaExpansion/{AdcExp,Qwiic,_exp,oledExp,pwmExp,relayExp}.py "$modules/"
 install -m755 src/expansion_cli.py "$target/usr/local/sbin/omega-expansion"
-for alias in relay-exp pwm-exp oled-exp adc-exp power-dock2; do
+for alias in relay-exp pwm-exp oled-exp adc-exp power-dock2 qwiic-exp; do
     ln -s omega-expansion "$target/usr/local/sbin/$alias"
 done
 install -m644 src/expansion/COPYING "$target/usr/share/doc/omegapi/COPYING.expansion"

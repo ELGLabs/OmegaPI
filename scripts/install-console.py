@@ -29,7 +29,7 @@ ALIASES = {
 }
 EXPANSIONS = {
     name: "omega-expansion"
-    for name in ("relay-exp", "pwm-exp", "oled-exp", "adc-exp", "power-dock2")
+    for name in ("relay-exp", "pwm-exp", "oled-exp", "adc-exp", "power-dock2", "qwiic-exp")
 }
 ALIASES.update(EXPANSIONS)
 DEPS = {"python3-pampy", "python3-six", "python3-ptyprocess", "python3-tornado"}
@@ -90,7 +90,7 @@ def verify_layout(base):
     )
     ok.update(
         HW.parent / "OmegaExpansion" / f"{name}.py"
-        for name in ("_exp", "AdcExp", "relayExp", "pwmExp", "oledExp")
+        for name in ("_exp", "AdcExp", "Qwiic", "relayExp", "pwmExp", "oledExp")
     )
     files = []
     for src in (base / "files").rglob("*"):

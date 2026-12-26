@@ -103,6 +103,14 @@ class ExpansionTests(unittest.TestCase):
             adc = AdcExp.AdcExp(0x49)
             self.assertAlmostEqual(adc.read_voltage(3), 3.072)
             dev.writeBytes.assert_called_once_with(0x49, 1, [0xF1, 0x83])
+            readings = cli.execute(
+                "adc-exp", cli.parse("adc-exp", ["-s", "0x49", "all"])
+            )
+            self.assertEqual(readings, {"volts": [3.072] * 4, "switch": 1})
+            self.assertEqual(
+                [r.args[2][0] for r in dev.writeBytes.call_args_list[-4:]],
+                [0xC1, 0xD1, 0xE1, 0xF1],
+            )
             dev.readBytes.return_value = [0xFF, 0xFE]
             self.assertEqual(adc.read_adc_difference(0), -2)
             dev.writeBytes.return_value = 1

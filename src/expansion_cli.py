@@ -10,7 +10,7 @@ import re
 import sys
 from pathlib import Path
 
-from OmegaExpansion import AdcExp, oledExp, pwmExp, relayExp
+from OmegaExpansion import AdcExp, oledExp, pwmExp, relayExp, Qwiic
 from OmegaExpansion.AdcExp import _Bus
 
 
@@ -189,7 +189,10 @@ def parse(prog, argv):
         parser.add_argument("args", nargs="*", help=hint)
     elif prog == "adc-exp":
         parser.add_argument("-s", "--switch", default="0x48")
-        parser.add_argument("channel", type=int, choices=range(4))
+        parser.add_argument("channel", choices=("0", "1", "2", "3", "all"))
+    elif prog == "qwiic-exp":
+        parser.add_argument("sensor", choices=("amg8833", "bme280"))
+        parser.add_argument("--address", type=lambda value: int(value, 0))
     elif prog == "power-dock2":
         parser.add_argument(
             "-p",
@@ -198,16 +201,30 @@ def parse(prog, argv):
             help="voltage as a percentage of 4.2 V",
         )
     else:
-        parser.error("Select relay-exp, pwm-exp, oled-exp, adc-exp or power-dock2")
+        parser.error(
+            "Select relay-exp, pwm-exp, oled-exp, adc-exp, qwiic-exp or power-dock2"
+        )
     return parser.parse_args(argv)
 
 
 def execute(prog, opt):
+    if prog == "qwiic-exp":
+        address = opt.address
+        if opt.sensor == "amg8833":
+            return {"pixels": Qwiic.grid(0x69 if address is None else address)}
+        return Qwiic.environmental(0x77 if address is None else address)
     if prog == "adc-exp":
         addr = adc_address(opt.switch)
+        if opt.channel == "all":
+            sensor = AdcExp.AdcExp(addr)
+            return {
+                "volts": [round(sensor.read_voltage(i), 4) for i in range(4)],
+                "switch": addr - 0x48,
+            }
+        channel = int(opt.channel)
         return {
-            "channel": opt.channel,
-            "voltage": round(AdcExp.AdcExp(addr).read_voltage(opt.channel), 4),
+            "channel": channel,
+            "voltage": round(AdcExp.AdcExp(addr).read_voltage(channel), 4),
             "switch": addr - 0x48,
         }
     if prog == "power-dock2":
@@ -239,10 +256,13 @@ def main(prog, argv):
     with (run / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         result = execute(prog, opt)
-    if opt.json:
+    if opt.json or (prog == "qwiic-exp" and not opt.quiet):
         print(json.dumps(result, allow_nan=False))
     elif not opt.quiet:
-        if prog == "adc-exp":
+        if prog == "adc-exp" and opt.channel == "all":
+            for ch, value in enumerate(result["volts"]):
+                print(f"A{ch} Voltage: {value:.4f} V")
+        elif prog == "adc-exp":
             print(f"A{opt.channel} Voltage: {result['voltage']:.2f} V")
         elif prog == "power-dock2":
             print(f"Battery Voltage Level: {result['voltage']:.2f} V")
