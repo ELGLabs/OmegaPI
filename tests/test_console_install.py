@@ -69,6 +69,20 @@ class ConsoleUpdateTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "modified file"):
             self.plan()
 
+    def test_preserve_modified_ssh_helper(self):
+        self.files.append(installer.SSH)
+        src = self.bundle / "files" / installer.SSH
+        dst = self.target / installer.SSH
+        src.write_text("new")
+        dst.write_text("original")
+        with patch.object(installer, "STOCK_SSH", installer.digest(dst)):
+            changes, known = self.plan()
+            self.assertIn(installer.SSH, changes)
+            self.assertEqual(known[installer.SSH], installer.digest(dst))
+            dst.write_text("administrator override")
+            with self.assertRaisesRegex(RuntimeError, "modified file"):
+                self.plan()
+
     def test_refuse_redirected_alias(self):
         alias = self.target / self.link
         alias.unlink()

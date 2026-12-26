@@ -22,16 +22,31 @@ cat >etc/apt/sources.list <<'APT'
 deb http://deb.debian.org/debian bookworm main
 APT
 printf 'Acquire::Languages "none";\nAcquire::GzipIndexes "true";\n' >etc/apt/apt.conf.d/90-omega
-printf 'path-exclude=/usr/share/man/*\npath-exclude=/usr/share/locale/*\npath-exclude=/usr/share/info/*\n' >etc/dpkg/dpkg.cfg.d/90-omega
+cat >etc/dpkg/dpkg.cfg.d/90-omega <<'DPKG'
+path-exclude=/usr/share/man/*
+path-exclude=/usr/share/locale/*
+path-exclude=/usr/share/info/*
+path-exclude=/usr/share/doc/*/changelog*.gz
+DPKG
+# Keep the compressed RAM fallback below its 64 MiB limit. Keep copyright,
+# licence and example files. The source kit includes the full Debian sources.
+find usr/share/doc -name 'changelog*.gz' -delete
 sed -i -E '/^[1-6]:/s/^/#/' etc/inittab
 echo 'T0:2345:respawn:/sbin/agetty -L --noclear --skip-login --login-program /usr/local/sbin/omega-console 115200 ttyS0 vt100' >> etc/inittab
 install -m755 /work/src/console usr/local/sbin/omega-console
 install -m755 /work/src/rc.local etc/rc.local
-install -m755 /work/src/omega-first-boot /work/src/omega-ssh usr/local/sbin/
+install -m755 /work/src/omega-first-boot /work/src/omega-mdns usr/local/sbin/
+install -m644 /work/src/avahi-daemon.conf etc/avahi/avahi-daemon.conf
+install -m644 /work/src/omegapi.service etc/avahi/services/omegapi.service
+# Local sensor and automation clients can exchange messages without an uplink.
+cat >etc/mosquitto/conf.d/omegapi.conf <<'MQTT'
+listener 1883 127.0.0.1
+allow_anonymous true
+MQTT
 install -m644 /work/src/sshd_config etc/ssh/sshd_config
 # The Debian postinst ran inside the disposable bootstrap VM. Never ship
 # keys or random state from that machine, including its public host keys.
-rm -f etc/ssh/ssh_host_* var/lib/urandom/random-seed var/lib/systemd/random-seed
+rm -f etc/ssh/ssh_host_* var/lib/urandom/random-seed var/lib/systemd/random-seed var/lib/dbus/machine-id
 touch etc/omegapi-first-login
 compgen -G 'etc/rc2.d/S*rc.local' >/dev/null
 install -m755 /work/src/omega-selftest usr/local/sbin/omega-selftest
@@ -53,7 +68,7 @@ for file in regulatory.db regulatory.db.p7s; do
     ln -sfn "/lib/firmware/$file-upstream" "etc/alternatives/$file"
 done
 # Start the daemons together, after provisioning and assigning ap0.
-for script in etc/rc[2345].d/S*hostapd etc/rc[2345].d/S*dnsmasq etc/rc[2345].d/S*ssh; do
+for script in etc/rc[2345].d/S*{hostapd,dnsmasq,ssh,avahi-daemon,mosquitto}; do
     if [[ -L "$script" ]]; then unlink "$script"; fi
 done
 # A udev persistent interface rule is unnecessary with this built-in DT.

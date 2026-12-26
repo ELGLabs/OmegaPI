@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Prefix discovery with the radio's factory suffix until a hostname is chosen.
+set -eu
+dir=/run/omegapi
+namefile=$dir/mdns
+case "$1" in
+    stop)
+        if [ -f "$namefile" ]; then
+            if avahi-daemon --check; then avahi-daemon --kill; fi
+            rm -f "$namefile" /run/omegapi-avahi.conf
+        fi
+        ;;
+    start|restart)
+        test -e "$dir/ap"
+        "$0" stop
+        name=$(hostname)
+        if [ "$name" = omegapi ]; then
+            name=omega-$(tr -d ':' </sys/class/net/wlan0/address | cut -c9-12)
+        fi
+        printf '%s\n' "$name" | LC_ALL=C grep -Eq '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$'
+        umask 022
+        sed "/^\[server\]$/a host-name=$name" /etc/avahi/avahi-daemon.conf >/run/omegapi-avahi.conf
+        avahi-daemon --file=/run/omegapi-avahi.conf --daemonize
+        printf '%s.local\n' "$name" >"$namefile"
+        ;;
+    *) exit 2 ;;
+esac

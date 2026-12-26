@@ -10,6 +10,8 @@ cat /run/omega-wifi.log
 grep -qx ready /run/omega-wifi-start
 ssid=$(awk -F: '{print "Omega-" toupper($5$6)}' /sys/class/net/wlan0/address)
 iw dev ap0 info | grep -F "ssid $ssid"
+avahi-daemon --check
+grep -ixF "$ssid.local" /run/omegapi/mdns
 ip -br addr show dev ap0 | grep -F '192.168.3.1/24'
 test "$(ss -H -ltn 'sport = :22' | awk '{print $4}')" = 192.168.3.1:22
 nft list table ip omegapi_ssh | grep -F 'iifname != "ap0" drop'
@@ -67,6 +69,8 @@ test ! -f /run/omegapi/sshd.pid
 test -z "$(ss -H -ltn 'sport = :22')"
 test ! -e /run/omegapi-web/ready
 test -z "$(ss -H -ltn 'sport = :443')"
+test ! -f /run/omegapi/mdns
+if avahi-daemon --check; then exit 1; fi
 echo SHARING-TEST
 # A third hwsim radio supplies a private, isolated router and DNS service.
 ip netns add router
@@ -92,14 +96,18 @@ ip netns exec router dnsmasq --conf-file=/dev/null --interface=uplink --bind-int
     --dhcp-range=192.0.2.10,192.0.2.19,255.255.255.0,1h --dhcp-leasefile=/tmp/upstream.leases
 printf '%s\n' test-upstream | omega wifi connect OmegaPI-upstream --password-stdin
 ip -4 route show default dev wlan0 | grep -F 192.0.2.1
-printf '%s\n' test-downstream | omega wifi ap OmegaPI-downstream --password-stdin
+printf '%s\n' test-downstream | omega wifi ap OmegaPI-downstream --password-stdin --address 192.168.9.1
 iw dev ap0 info | grep -F 'channel 8 '
 test -f /run/omegapi/sharing.json
 omega-web status
 mkdir -p /etc/netns/peer
-echo 'nameserver 192.168.3.1' >/etc/netns/peer/resolv.conf
+echo 'nameserver 192.168.9.1' >/etc/netns/peer/resolv.conf
+test "$(ss -H -ltn 'sport = :22' | awk '{print $4}')" = 192.168.9.1:22
+nft list table ip omegapi_ssh | grep -F '192.168.9.1'
+openssl x509 -in /etc/omegapi-web/cert.pem -noout -checkip 192.168.9.1 | grep -F 'does match certificate'
 printf '%s\n' test-downstream | ip netns exec peer python3 /tmp/peer.py wifi connect OmegaPI-downstream --password-stdin
-ip netns exec peer ip -4 route show default dev wlan0 | grep -F 192.168.3.1
+ip netns exec peer ip -4 route show default dev wlan0 | grep -F 192.168.9.1
+ip netns exec peer wget --ca-certificate=/etc/omegapi-web/cert.pem -T 20 -qO- https://192.168.9.1/OnionOS/ | grep -F 'OmegaPI Console'
 ip netns exec peer ping -c 2 -W 5 198.51.100.1
 ip netns exec peer getent ahostsv4 router.example | grep -F 198.51.100.1
 nft list table ip omegapi_share | grep -E 'counter packets [1-9][0-9]* bytes [0-9]+ masquerade'

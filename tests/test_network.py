@@ -329,3 +329,34 @@ class Networks(unittest.TestCase):
             self.send("edit", role="ap", hidden="0")
         self.send("edit", role="ap", hidden=False)
         self.assertFalse(self.send("list", role="ap")["results"][0]["hidden"])
+
+    def test_saved_ap_address_applies_only_on_restart(self):
+        self.send("add", "Home", role="ap", password="ap-password")
+        key = omega.load_profile("ap")[1]
+        for invalid in (
+            "10.0.0.1",
+            "127.0.0.1",
+            "192.168.09.1",
+            "192.168.256.1",
+            "192.168.1.2",
+            "192.168.3.1\n",
+            None,
+            False,
+        ):
+            with self.assertRaises(ValueError):
+                self.send("edit", role="ap", address=invalid)
+        self.send("edit", role="ap", address="192.168.9.1")
+        self.send("edit", role="ap", channel=11)
+        profile, actual = omega.load_profile("ap")
+        self.assertEqual(profile.address, "192.168.9.1")
+        self.assertEqual(actual, key)
+        self.assertEqual(omega_network.active_address(omega), "192.168.3.1")
+        omega.config("ap-address", profile.address + "\n")
+        self.assertEqual(str(omega_network.ap_subnet(omega)), "192.168.9.0/24")
+        with patch.object(omega, "run") as run, patch.object(omega, "wait_for"):
+            omega_network.start_dhcp(omega, True)
+            self.assertIn("--dhcp-option=3,192.168.9.1", run.call_args.args)
+            self.assertIn(
+                "--dhcp-range=192.168.9.100,192.168.9.150,255.255.255.0,1h",
+                run.call_args.args,
+            )

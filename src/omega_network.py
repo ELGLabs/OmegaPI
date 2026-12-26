@@ -19,11 +19,34 @@ import time
 from pathlib import Path
 
 LIMIT = 12
+DEFAULT_AP = "192.168.3.1"
 # Only visit the channels that the OmegaPI AP and station can use.
 FREQUENCIES = tuple(str(2407 + 5 * ch) for ch in range(1, 12))
 
 
 FORWARDING = Path("/proc/sys/net/ipv4/conf")
+
+
+def ap_address(value):
+    """Constrain the local gateway to one /24 in the private 192.168 range."""
+    if (
+        not isinstance(value, str)
+        or not re.fullmatch(r"192\.168\.(?:0|[1-9][0-9]{0,2})\.1", value)
+        or int(value.split(".")[2]) > 255
+    ):
+        raise ValueError("Use a local address like 192.168.9.1")
+    return value
+
+
+def active_address(hw):
+    path = hw.RUN / "ap-address"
+    return ap_address(hw.read(path)) if path.is_file() else DEFAULT_AP
+
+
+def ap_subnet(hw):
+    return ipaddress.ip_network(active_address(hw) + "/24", strict=False)
+
+
 SHARE_TABLE = "omegapi_share"
 SHARE_RULES = """\
 create table ip omegapi_share
@@ -59,14 +82,14 @@ def uplink_ready(hw):
     routes = [r.get("dst") for r in json.loads(output.stdout)]
     if "default" not in routes:
         return False
-    local = ipaddress.ip_network("192.168.3.0/24")
+    local = ap_subnet(hw)
     for dst in routes:
         if (
             dst
             and dst != "default"
             and local.overlaps(ipaddress.ip_network(dst, strict=False))
         ):
-            raise RuntimeError("The router overlaps the Omega AP subnet 192.168.3.0/24")
+            raise RuntimeError(f"The router overlaps the Omega AP subnet {local}")
     return True
 
 
@@ -91,7 +114,10 @@ def start_sharing(hw):
     before = {
         name: hw.read(FORWARDING / name / "forwarding") for name in ("ap0", "wlan0")
     }
-    hw.run("nft", "-f", "-", input=SHARE_RULES, text=True, capture_output=True)
+    rules = SHARE_RULES.replace("192.168.3.0/24", str(ap_subnet(hw))).replace(
+        DEFAULT_AP, active_address(hw)
+    )
+    hw.run("nft", "-f", "-", input=rules, text=True, capture_output=True)
     try:
         hw.config("sharing.json", json.dumps(before))
         for name in ("wlan0", "ap0"):
@@ -106,13 +132,15 @@ def start_sharing(hw):
 
 
 def start_dhcp(hw, shared):
+    address = active_address(hw)
+    subnet = ap_subnet(hw)
     relay = (
         [
             "--no-hosts",
             "--domain-needed",
             "--bogus-priv",
-            "--dhcp-option=3,192.168.3.1",
-            "--dhcp-option=6,192.168.3.1",
+            "--dhcp-option=3," + address,
+            "--dhcp-option=6," + address,
         ]
         if shared
         else ["--port=0", "--dhcp-option=3", "--dhcp-option=6"]
@@ -123,7 +151,7 @@ def start_dhcp(hw, shared):
         "--interface=ap0",
         "--bind-interfaces",
         "--except-interface=lo",
-        "--dhcp-range=192.168.3.100,192.168.3.150,255.255.255.0,1h",
+        f"--dhcp-range={subnet[100]},{subnet[150]},255.255.255.0,1h",
         *relay,
         "--dhcp-leasefile=" + str(hw.RUN / "leases"),
         "--pid-file=" + str(hw.RUN / "dnsmasq.pid"),
@@ -362,7 +390,11 @@ def public(role, entries):
             enabled=not getattr(p, "disabled", False),
             priority=i + 1,
             **(
-                {"channel": p.channel, "hidden": getattr(p, "hidden", False)}
+                {
+                    "channel": p.channel,
+                    "hidden": getattr(p, "hidden", False),
+                    "address": getattr(p, "address", DEFAULT_AP),
+                }
                 if role == "ap"
                 else {"dhcp": not p.no_dhcp}
             ),
@@ -430,7 +462,18 @@ def update(hw, req, entries):
             )
             if type(hidden) is not bool:
                 raise ValueError("Expected a boolean hidden setting")
-            item = argparse.Namespace(ssid=name, channel=channel, hidden=hidden), key
+            address = ap_address(
+                req.get(
+                    "address",
+                    getattr(old[0], "address", DEFAULT_AP) if old else DEFAULT_AP,
+                )
+            )
+            item = (
+                argparse.Namespace(
+                    ssid=name, channel=channel, hidden=hidden, address=address
+                ),
+                key,
+            )
         else:
             item = (
                 argparse.Namespace(
@@ -498,6 +541,8 @@ def manage(hw, req):
             "signal": int(signal[1]) if signal else None,
             "sharing": (hw.RUN / "sharing.json").exists() and bool(match),
             "ap": hw.read(name) if name.exists() else None,
+            "address": active_address(hw) if name.exists() else None,
+            "local": hw.read(hw.RUN / "mdns") if (hw.RUN / "mdns").is_file() else None,
             "ssh": bool(hw.daemon_pid("sshd")),
             "channel": hw.connected_channel(),
         }
@@ -515,7 +560,10 @@ def manage(hw, req):
             entries = [
                 (
                     argparse.Namespace(
-                        ssid=hw.read(hw.RUN / "ap-ssid"), channel=int(channel[1])
+                        ssid=hw.read(hw.RUN / "ap-ssid"),
+                        channel=int(channel[1]),
+                        address=active_address(hw),
+                        hidden="ignore_broadcast_ssid=1" in conf.splitlines(),
                     ),
                     None,
                 )

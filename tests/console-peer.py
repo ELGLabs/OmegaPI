@@ -4,6 +4,9 @@ import asyncio
 import http.client
 import json
 import ssl
+import socket
+import struct
+from pathlib import Path
 from getpass import getpass
 
 from tornado.httpclient import HTTPRequest
@@ -36,6 +39,36 @@ def request(method, path, body=None, status=200):
 
 def api(name, status=200, **kw):
     return json.loads(request("POST", "/api/" + name, json.dumps(kw), status))
+
+
+def discovery():
+    # A legacy unicast response lets the isolated client check the A record
+    # without adding an mDNS service to the client's network namespace.
+    labels = Path("/run/omegapi/mdns").read_bytes().strip().split(b".")
+    name = b"".join(bytes([len(label)]) + label for label in labels) + b"\0"
+    query = struct.pack("!6H", 42, 0, 1, 0, 0, 0) + name + struct.pack("!2H", 1, 1)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(4)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
+            route.connect((host, 5353))
+            address = socket.inet_aton(route.getsockname()[0])
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, address)
+        sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 255)
+        for _ in range(3):
+            sock.sendto(query, ("224.0.0.251", 5353))
+            try:
+                response, sender = sock.recvfrom(1500)
+            except TimeoutError:
+                continue
+            if (
+                sender == (host, 5353)
+                and response[:2] == query[:2]
+                and socket.inet_aton(host) in response
+                and name in response.lower()
+            ):
+                print("mDNS discovery passed", flush=True)
+                return
+    raise AssertionError("No mDNS response for the Omega AP")
 
 
 async def terminal(key):
@@ -77,6 +110,7 @@ async def terminal(key):
 def main():
     key = getpass("Guest web password: ")
     print("WEB-REQUESTS", flush=True)
+    discovery()
     c = http.client.HTTPConnection(host, timeout=45)
     c.request("GET", "/")
     assert c.getresponse().getheader("Location") == origin + "/OnionOS/"
@@ -85,7 +119,18 @@ def main():
     assert b"Terminal" in request("GET", "/OnionOS/apps.json")
     api("session", 401)
     api("login", user="root", password=key)
-    assert api("status")["debian"].startswith("12.")
+    board = api("status")
+    assert board["debian"].startswith("12.")
+    assert "terminal" in board["desktop"]["installed"]
+    assert (
+        "gps" not in api("desktop", mode="remove", app="gps", confirm=True)["installed"]
+    )
+    assert "gps" not in api("status")["desktop"]["installed"]
+    assert "gps" in api("desktop", mode="install", app="gps", confirm=True)["installed"]
+    assert api("desktop", mode="finish", confirm=True)["setup"]
+    assert "Asia/Ho_Chi_Minh" in api("settings", mode="zones")["zones"]
+    assert "thermometers" in api("ports")
+    api("camera", 400)
     assert api("wifi", action="status")["ap"].startswith("Omega-")
     overview = api("wifi", action="overview")
     assert overview["status"]["ap"].startswith("Omega-")

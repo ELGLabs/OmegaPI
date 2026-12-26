@@ -13,13 +13,25 @@ if [ ! -e "$key" ]; then
     mv "$tmp/key.pub" "$key.pub"
     mv "$tmp/key" "$key"
 fi
-/usr/sbin/sshd -t
+address=$(cat /run/omegapi/ap-address)
+printf '%s\n' "$address" | grep -Eq '^192\.168\.(0|[1-9][0-9]{0,2})\.1$'
+test "$(printf '%s\n' "$address" | cut -d. -f3)" -le 255
+ip -4 -o addr show dev ap0 | grep -Fq "inet $address/24 "
+# Derive a runtime copy from the administrator's configuration. Fail closed
+# if the stock ListenAddress or AllowUsers directive is missing.
+config=/run/omegapi/sshd_config
+sed -e "s/^ListenAddress 192[.]168[.]3[.]1$/ListenAddress $address/" \
+    -e "s|^AllowUsers root@192[.]168[.]3[.]0/24$|AllowUsers root@${address%.*}.0/24|" \
+    /etc/ssh/sshd_config >"$config"
+grep -Fxq "ListenAddress $address" "$config"
+grep -Fxq "AllowUsers root@${address%.*}.0/24" "$config"
+/usr/sbin/sshd -t -f "$config"
 # Linux can accept locally addressed packets through another interface.
 # Restrict the listener to clients arriving over the AP, even on overlapping LANs.
-nft -f - <<'RULES'
+nft -f - <<RULES
 add table ip omegapi_ssh
 flush table ip omegapi_ssh
 add chain ip omegapi_ssh input { type filter hook input priority -5; policy accept; }
-add rule ip omegapi_ssh input ip daddr 192.168.3.1 tcp dport 22 iifname != "ap0" drop
+add rule ip omegapi_ssh input ip daddr $address tcp dport 22 iifname != "ap0" drop
 RULES
-/usr/sbin/sshd
+/usr/sbin/sshd -f "$config"

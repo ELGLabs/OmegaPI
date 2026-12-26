@@ -14,6 +14,8 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 HW = Path("usr/lib/python3/dist-packages/omegapi_hw.py")
+SSH = Path("usr/local/sbin/omega-ssh")
+STOCK_SSH = "354d771f35fae73760dba9d66713cd0d562423c440422d4ecc5fb1726037fdf1"
 OLD = "91045dcb853b9e89f2d4e3c33af1dc173d3561bcb55f8626edf960320434a663"
 WEB = Path("/usr/local/sbin/omega-web")
 BACKUPS = Path("/var/backups/omegapi")
@@ -52,6 +54,7 @@ def verify_layout(base):
         Path("usr/local/sbin") / name
         for name in [
             "omega-web",
+            "omega-ssh",
             "onion",
             "wifisetup",
             "omega-expansion",
@@ -140,6 +143,9 @@ def existing_install(files, root=Path("/"), base=BASE):
         require(
             known.keys() - retired <= set(files), "Missing files from previous release"
         )
+    if SSH in files:
+        # This helper shipped in the base image before the console existed.
+        known[SSH] = STOCK_SSH
     changes = []
     for rel in files:
         src = base / "files" / rel

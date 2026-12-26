@@ -25,7 +25,6 @@ PROFILES = Path("/etc/omegapi")
 WLAN = Path("/sys/class/net/wlan0")
 SSH_START = Path("/usr/local/sbin/omega-ssh")
 MDNS = Path("/usr/local/sbin/omega-mdns")
-AP_ADDRESS = "192.168.3.1"
 ROLES = ("station", "ap")
 GPIO = Path("/sys/class/gpio")
 PWM = Path("/sys/class/pwm")
@@ -444,7 +443,8 @@ def profile_path(role):
 def parse_profile(role, data):
     setting = {"ap": "channel", "station": "no_dhcp"}[role]
     extras = {"disabled"} if role == "station" else {"hidden"}
-    if not isinstance(data, dict) or set(data) - extras != {"key", "ssid", setting}:
+    optional = extras | ({"address"} if role == "ap" else set())
+    if not isinstance(data, dict) or set(data) - optional != {"key", "ssid", setting}:
         raise ValueError("Invalid Wi-Fi profile")
     for flag in extras:
         if flag in data and type(data[flag]) is not bool:
@@ -460,6 +460,8 @@ def parse_profile(role, data):
     elif not isinstance(value, bool):
         raise ValueError("Invalid saved DHCP preference")
     flags = {k: True for k in extras if data.get(k)}
+    if role == "ap" and "address" in data:
+        flags["address"] = omega_network.ap_address(data["address"])
     return argparse.Namespace(ssid=data["ssid"], **{setting: value}, **flags), key
 
 
@@ -469,6 +471,8 @@ def save_profile(role, args, key):
     flag = "disabled" if role == "station" else "hidden"
     if getattr(args,flag,False):
         data[flag] = True
+    if role == "ap" and getattr(args, "address", omega_network.DEFAULT_AP) != omega_network.DEFAULT_AP:
+        data["address"] = args.address
     parse_profile(role, data)
     check_storage(create=True)
     path = profile_path(role)
@@ -594,6 +598,7 @@ def down_ap():
         wait_for(lambda: not interface.exists(), "ap0 is still present")
     (RUN / "ap").unlink()
     (RUN / "ap-ssid").unlink(missing_ok=True)
+    (RUN / "ap-address").unlink(missing_ok=True)
 
 
 def ap_passwd():
@@ -626,7 +631,7 @@ def ap_passwd():
         path = config("hostapd.conf", data)
         run("hostapd", "-B", "-P", str(RUN / "hostapd.pid"), path, **QUIET)
         wait_for(lambda: daemon_pid("hostapd"), "AP restart failed", 8)
-        run("ip", "addr", "replace", AP_ADDRESS + "/24", "dev", "ap0")
+        run("ip", "addr", "replace", omega_network.active_address(sys.modules[__name__]) + "/24", "dev", "ap0")
 
     # The operator may be changing the passphrase from an SSH terminal.
     previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -635,6 +640,7 @@ def ap_passwd():
             restart(updated)
             if persistent:
                 args = argparse.Namespace(ssid=name, channel=int(channel[1]),
+                    address=omega_network.active_address(sys.modules[__name__]),
                     hidden="ignore_broadcast_ssid=1" in conf.splitlines())
                 save_profile("ap", args, key)
         except (OSError, RuntimeError, subprocess.SubprocessError):
@@ -655,6 +661,7 @@ def down_client():
 
 
 def start_ap(args, key):
+    address = omega_network.ap_address(getattr(args, "address", omega_network.DEFAULT_AP))
     channel = connected_channel() or args.channel
     if not 1 <= channel <= 11:
         raise ValueError("Use a compatible access point on channel 1..11")
@@ -686,12 +693,13 @@ ap_isolate=1
 """,
         )
         run("hostapd", "-B", "-P", str(RUN / "hostapd.pid"), conf)
-        run("ip", "addr", "add", AP_ADDRESS + "/24", "dev", "ap0")
+        run("ip", "addr", "add", address + "/24", "dev", "ap0")
+        config("ap-address", address + "\n")
         wait_for(lambda: daemon_pid("hostapd"), "AP failed")
         shared = omega_network.start_services(sys.modules[__name__])
         config("ap-ssid", args.ssid + "\n")
         mode = "Internet sharing via wlan0" if shared else "local only"
-        print(f"WPA2 AP {args.ssid} on channel {channel}, {AP_ADDRESS}/24, DHCP, {mode}")
+        print(f"WPA2 AP {args.ssid} on channel {channel}, {address}/24, DHCP, {mode}")
     except BaseException:
         down_ap()
         raise
@@ -699,7 +707,7 @@ ap_isolate=1
     if SSH_START.exists():
         run(str(SSH_START))
         wait_for(lambda: daemon_pid("sshd"), "SSH failed", 8)
-        print(f"SSH ready: ssh root@{AP_ADDRESS}")
+        print(f"SSH ready: ssh root@{address}")
     # An optional console failure must not strand the serial or SSH user.
     web = Path("/usr/local/sbin/omega-web")
     if web.exists():
@@ -782,7 +790,8 @@ def wifi(args):
     if args.mode == "status":
         run("iw", "dev")
         run("iw", "dev", "wlan0", "link")
-        print(f"SSH: ssh root@{AP_ADDRESS}" if daemon_pid("sshd") else "SSH: stopped")
+        address = omega_network.active_address(sys.modules[__name__])
+        print(f"SSH: ssh root@{address}" if daemon_pid("sshd") else "SSH: stopped")
         print("Internet sharing:", "via wlan0" if (RUN / "sharing.json").exists() else "off")
         return
     if args.mode == "ap-stop":
@@ -891,6 +900,7 @@ def parser():
             help="Remember the last working profile for this role on a persistent root",
         )
         if mode == "ap":
+            item.add_argument("--address", type=omega_network.ap_address, default=omega_network.DEFAULT_AP)
             item.add_argument("--channel", type=int, choices=range(1, 12), default=6)
             item.add_argument("--hidden", action="store_true", help="Hide the access point name in scans")
         else:

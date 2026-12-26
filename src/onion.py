@@ -18,6 +18,7 @@ from zoneinfo import available_timezones
 OMEGA = "/usr/local/sbin/omega"
 VERSION = "0.5.0"
 ETC = Path("/etc")
+MDNS = Path("/usr/local/sbin/omega-mdns")
 RELEASES = "https://api.github.com/repos/ELGLabs/OmegaPI/releases/latest"
 
 
@@ -82,6 +83,9 @@ def configure_hostname(name):
             socket.sethostname(previous.encode("ascii"))
             os.replace(original, hostname)
             raise
+    if MDNS.exists() and Path("/run/omegapi/ap").exists():
+        if subprocess.run([str(MDNS), "restart"], timeout=12).returncode:
+            print("Hostname saved. Local name discovery unavailable.", file=sys.stderr)
     return name
 
 
