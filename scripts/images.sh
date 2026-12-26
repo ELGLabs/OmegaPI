@@ -14,6 +14,6 @@ fi
 cp build/KERNEL_REVISION out/
 cd /work/out
 sha256sum sd-upload-rx rootfs.sha256 KERNEL_REVISION >>SHA256SUMS
-for file in debian12-mipsel.tar.xz source-packages.tsv; do
+for file in debian12-mipsel.tar.xz source-packages.tsv OmegaPI-console.tar.xz; do
     if [[ -f "$file" ]]; then sha256sum "$file" >>SHA256SUMS; fi
 done

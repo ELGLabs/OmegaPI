@@ -84,7 +84,7 @@ with (
         logging = True
         wait_for(b"OMEGAPI-CHECK-END")
         logging = False
-        login(wait_for, lambda line: send(line.decode("ascii")))
+        first_key = login(wait_for, lambda line: send(line.decode("ascii")))
         logging = True
         send("stty -echo")
         wait_for(prompt)
@@ -95,6 +95,13 @@ with (
                 time.sleep(0.08)
             send("PYBUS")
             wait_for(prompt)
+        if not gpio:
+            send("cat > /tmp/console-peer.py <<'PYWEB'")
+            for line in Path("tests/console-peer.py").read_text().splitlines():
+                send(line)
+                time.sleep(0.07)
+            send("PYWEB")
+            wait_for(prompt)
         send("cat > /tmp/rt <<'EOF'")
         for line in test.splitlines():
             send(line)
@@ -103,6 +110,16 @@ with (
         wait_for(prompt)
         send(f"sh -ex /tmp/rt || echo {label}-FAILED")
         if not gpio:
+            if wait_for(b"Guest web password: ", b"\nRADIO-FAILED") != b"Guest web password: ":
+                raise RuntimeError("Web setup failed")
+            logging = False
+            send(first_key.decode("ascii"))
+            wait_for(b"WEB-REQUESTS", timeout=50)
+            logging = True
+            if wait_for(b"\nCONSOLE-PASS", b"\nRADIO-FAILED", timeout=350) != b"\nCONSOLE-PASS":
+                raise RuntimeError("HTTPS or terminal check failed")
+            logging = True
+            print("HTTPS, PAM, file operations and WebSocket terminal passed")
             if wait_for(b"\nSSH-SETUP", b"\nRADIO-FAILED") != b"\nSSH-SETUP":
                 raise RuntimeError("AP setup failed")
             logging = False

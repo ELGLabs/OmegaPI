@@ -7,7 +7,9 @@ case "${1:-kernel}" in
     *) echo "Usage: $0 {kernel|all}" >&2; exit 2 ;;
 esac
 for util in git gzip python3 shasum curl docker; do command -v "$util" >/dev/null; done
-if [[ $mode = all ]]; then command -v qemu-system-mipsel >/dev/null; fi
+if [[ $mode = all ]]; then
+    for program in qemu-system-mipsel node npm; do command -v "$program" >/dev/null; done
+fi
 mkdir -p build
 src=$PWD
 docker build -t omegapi-bookworm:local - <Dockerfile
@@ -16,6 +18,7 @@ run=$(mktemp -d "$src/build/rebuild.XXXXXXXX")
 printf 'Using isolated build directory %s\n' "$run"
 cp -R scripts src tests "$run/"
 mkdir -p "$run"/{out,build}
+if [[ $mode = all ]]; then bash scripts/build-console.sh "$run/build"; fi
 bash scripts/fetch-kernel.sh "$run/build"
 cd "$run"
 bash scripts/fetch-firmware.sh
@@ -29,7 +32,7 @@ if [[ "$mode" = all ]]; then
     # needs write access only to these two new, disposable virtual disks.
     guest chown "$(id -u):$(id -g)" build/stage.ext4 build/export.ext4
     python3 scripts/bootstrap-guest.py
-    guest bash -ec 'debugfs -R "dump /base.tar /work/build/base.tar" build/export.ext4; test -s build/base.tar; bash scripts/pack-root.sh'
+    guest bash -ec 'debugfs -R "dump /base.tar /work/build/base.tar" build/export.ext4; test -s build/base.tar; bash scripts/pack-root.sh; bash scripts/make-console-update.sh'
 else
     (cd "$src/out" && shasum -a 256 -c rootfs.sha256)
     cp "$src/out/"{debian12-mipsel.sqfs,packages.tsv,rootfs.sha256} out/

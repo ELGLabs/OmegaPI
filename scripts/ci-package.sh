@@ -6,7 +6,7 @@ workdir=${1:?pass the output directory from rebuild.sh}
 [[ "$workdir" =~ ^build/rebuild\.[[:alnum:]]+$ && -d "$workdir/out" && ! -L "$workdir" ]]
 [[ ! -e dist/sources && ! -e dist/images ]] || { echo "dist already exists" >&2; exit 1; }
 mkdir -p dist/{sources,images}
-files=(debian12-mipsel.sqfs debian12-mipsel.tar.xz omega2s-7.4-ram.uImage
+files=(OmegaPI-console.tar.xz debian12-mipsel.sqfs debian12-mipsel.tar.xz omega2s-7.4-ram.uImage
        omega2s-128.dtb linux-7.4-omega.config uart-to-ram.bin sd-upload-rx
        rootfs.sha256 packages.tsv source-packages.tsv KERNEL_REVISION SHA256SUMS)
 for file in "${files[@]}"; do
@@ -28,6 +28,10 @@ cmp dist/images/KERNEL_REVISION "$workdir/build/KERNEL_REVISION"
 (cd "$workdir/build" && sha256sum -c linux-omegapi.tar.gz.sha256)
 cp "$workdir/build/"{debian-sources.tar,linux-omegapi.tar.gz,KERNEL_REVISION} dist/sources/
 git archive --format=tar.gz --prefix=OmegaPI/ --output=dist/sources/omegapi-source.tar.gz HEAD
+for pin in console wifi-manager; do
+    cmp "scripts/$pin.commit" "$workdir/build/$pin.commit"
+done
+cp "$workdir/build/"{Onion-Console.tar.gz,wifi-manager.tar.gz,console.commit,wifi-manager.commit} dist/sources/
 cp dist/images/source-packages.tsv dist/sources/
 git rev-parse HEAD >dist/images/REVISION
 cp dist/images/REVISION dist/sources/
@@ -45,7 +49,7 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
         kernel=$(cat dist/images/KERNEL_REVISION)
         echo "Linux source [ELGLabs/linux@$kernel](https://github.com/ELGLabs/linux/commit/$kernel)"
         echo
-        echo 'The MIPS guest booted Debian with SysV init. Two virtual radios passed WPA2, DHCP, SSH password rotation, key login, AP password change and reconnection. A writable root retained its password and SSH host key. A mismatched UUID left the disk unchanged.'
+        echo 'The MIPS guest booted Debian with SysV init. Two virtual radios passed WPA2, DHCP, HTTPS login, the file editor, an interactive web terminal, SSH password rotation, key login, AP password change and reconnection. A writable root retained its password and SSH host key. A mismatched UUID left the disk unchanged.'
         echo
         echo 'Download the images and matching sources from the artifacts section of this run.'
         echo 'Use the SquashFS and uImage from this same build. This is a RAM-boot image for the 128 MiB board.'

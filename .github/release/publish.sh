@@ -48,6 +48,11 @@ else
     cmp scripts/linux.commit sources/KERNEL_REVISION
     cmp cards/KERNEL_REVISION sources/KERNEL_REVISION
     cp cards/KERNEL_REVISION assets/
+    cmp scripts/console.commit sources/console.commit
+    cmp scripts/wifi-manager.commit sources/wifi-manager.commit
+    for name in Onion-Console wifi-manager; do gzip -t "sources/$name.tar.gz"; done
+    xz -t images/OmegaPI-console.tar.xz
+    cp images/OmegaPI-console.tar.xz assets/
     test -s sources/linux-omegapi.tar.gz
     test "$(cut -c1-16 images/rootfs.sha256)" = "$id"
     (cd images && zip -q0 "../assets/$prefix-boot-kit.zip" *)
@@ -68,6 +73,10 @@ if [[ "$tag" == v0.1.0 ]]; then
 else
     login='Join **Omega-XXXX** with **12345678**. Run **ssh root@192.168.3.1** and enter **onioneer**. At the current password prompt, enter **onioneer** again and choose a new root password. Reconnect and run **omega wifi passwd**. The defaults are public. Change both immediately. RAM resets them on every boot.'
 fi
+console_note=''
+if [[ "$tag" != v0.1.0 ]]; then
+    console_note="**Web console** — After changing the root password, run \`omega-web fingerprint\` in SSH and compare the certificate at https://192.168.3.1/. [Console, Terminal, Files and an in-place update for v0.3](https://github.com/$GH_REPO/blob/$tag/docs/console.md)."
+fi
 guide="https://github.com/$GH_REPO/blob/$docs_ref/docs/install.md"
 download="https://github.com/$GH_REPO/releases/download/$tag"
 cat >release-notes.md <<EOF
@@ -78,6 +87,8 @@ Debian 12 Bookworm with Linux 7.4 for the **Omega2+ and Omega2S+** (128 MiB RAM,
 1. [Write the card]($guide#prepare-the-card). Use [Persistent]($download/$prefix-persistent.img.zip) to save your files or [RAM]($download/$prefix-ram.img.zip) for a temporary session. Writing the image **erases the card**.
 2. [Try Debian over UART]($guide#try-debian-over-uart). Download the [boot kit]($download/$prefix-boot-kit.zip) and [U-Boot ZIP]($download/$prefix-uboot.zip). This test leaves the installed bootloader alone.
 3. [Log in]($guide#first-boot). $login
+
+$console_note
 
 **Want Debian to start automatically?** Follow the [illustrated Web Recovery steps]($guide#install-u-boot-with-web-recovery) after testing the card. Flashing U-Boot is experimental. It requires wired Ethernet and can disable recovery if interrupted.
 

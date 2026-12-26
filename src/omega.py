@@ -17,6 +17,8 @@ import tempfile
 import time
 from pathlib import Path
 
+import omega_network
+
 RUN = Path("/run/omegapi")
 ORIGIN = Path("/run/omega-origin")
 PROFILES = Path("/etc/omegapi")
@@ -413,7 +415,7 @@ def save_profile(role, args, key):
     print(f"Saved {role} for future persistent boots")
 
 
-def load_profile(role):
+def profile_data(role):
     path = profile_path(role)
     try:
         fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -425,10 +427,15 @@ def load_profile(role):
             not stat.S_ISREG(info.st_mode)
             or info.st_uid != os.geteuid()
             or stat.S_IMODE(info.st_mode) != 0o600
-            or info.st_size > 1024
+            or info.st_size > (4096 if role == "station" else 1024)
         ):
             raise ValueError("Expected a private 0600 Wi-Fi profile")
-        return parse_profile(role, json.load(stream))
+        return json.load(stream)
+
+
+def load_profile(role):
+    values = omega_network.profiles(sys.modules[__name__], role)
+    return values[0] if values else None
 
 
 def saved_wifi(args):
@@ -451,17 +458,8 @@ def saved_wifi(args):
     if any((RUN / role).exists() for role in ROLES):
         raise RuntimeError("Stop current Wi-Fi sessions first")
     wait_for(lambda: Path("/sys/class/net/wlan0").exists(), "No wlan0", 15)
-    if profiles["station"]:
-        try:
-            start_client(*profiles["station"])
-        except (OSError, RuntimeError, subprocess.SubprocessError):
-            if profiles["ap"]:
-                # The user explicitly saved a local WPA2 AP. Keep that
-                # network available even if the upstream router is absent.
-                start_ap(*profiles["ap"])
-            raise
-    if profiles["ap"]:
-        start_ap(*profiles["ap"])
+    hw = sys.modules[__name__]
+    omega_network.restore(hw, omega_network.profiles(hw, "station"), profiles["ap"])
 
 
 def running(name, pid):
@@ -508,6 +506,9 @@ def connected_channel():
 def down_ap():
     if not (RUN / "ap").exists():
         return
+    web = Path("/usr/local/sbin/omega-web")
+    if web.exists():
+        run(str(web), "stop")
     stop("sshd")
     stop("dnsmasq")
     stop("hostapd")
@@ -633,6 +634,11 @@ ap_isolate=1
         run(str(SSH_START))
         wait_for(lambda: daemon_pid("sshd"), "SSH failed", 8)
         print(f"SSH ready: ssh root@{AP_ADDRESS}")
+    # An optional console failure must not strand the serial or SSH user.
+    web = Path("/usr/local/sbin/omega-web")
+    if web.exists():
+        if subprocess.run([str(web), "start"]).returncode:
+            print("Web console unavailable. Check /run/omega-web.log", file=sys.stderr)
 
 
 def start_client(args, key):
@@ -670,6 +676,8 @@ network={{
             conf,
         )
         wait_for(connected_channel, "No WPA2 association within 40 seconds", 40)
+        if connected_channel() not in range(1, 12):
+            raise RuntimeError("Choose a 2.4 GHz network on channels 1..11")
         if not args.no_dhcp:
             run(
                 "dhclient",
@@ -689,6 +697,8 @@ network={{
 
 
 def wifi(args):
+    if args.mode in ("manage", "scan", "reload"):
+        return omega_network.command(sys.modules[__name__], args)
     if args.mode == "passwd":
         ap_passwd()
         return
@@ -790,6 +800,9 @@ def parser():
         if mode == "flash":
             item.add_argument("--erase-and-write", action="store_true")
     radio = group("wifi", wifi)
+    radio.add_parser("manage", help="Read a single configuration request from standard input")
+    radio.add_parser("scan", help="Scan the local Wi-Fi network list")
+    radio.add_parser("reload", help="Apply saved networks and restart Wi-Fi").add_argument("--allow-ap-stop", action="store_true")
     for mode in ("connect", "ap"):
         item = radio.add_parser(mode)
         item.add_argument("ssid")

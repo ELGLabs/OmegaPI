@@ -36,7 +36,7 @@ touch etc/omegapi-first-login
 compgen -G 'etc/rc2.d/S*rc.local' >/dev/null
 install -m755 /work/src/omega-selftest usr/local/sbin/omega-selftest
 site=usr/lib/python3/dist-packages
-install -m755 /work/src/omega.py "$site/omegapi_hw.py"
+bash /work/scripts/console-files.sh "$root"
 ln -s /usr/lib/python3/dist-packages/omegapi_hw.py usr/local/sbin/omega
 install -m644 /work/src/onionGpio.py "$site/"
 install -d "$site/OmegaExpansion"

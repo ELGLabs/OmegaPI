@@ -17,6 +17,14 @@ The build downloads the unmodified Ralink/MediaTek `mt7628_e1.bin` and `mt7628_e
 
 The OpenWrt board description and [Onion Arduino Dock 2 configuration](https://github.com/OnionIoT/arduino-dock/tree/master/arduino-dock-2) document the hardware wiring.
 
+## Console and Wi-Fi command tools
+
+The image includes separate executables with their own licenses.
+
+- [ELGLabs/Onion-Console](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI) is an independent Debian port of [Onion Console](https://github.com/OnionIoT/Onion-Console), with the upstream app manifests and icons. The port uses AGPL-3.0-only. The console offers its corresponding source and license on the sign-in page and the launcher. The xterm.js and Fit addon builds retain the MIT notices alongside their JavaScript. The terminal stylesheet adds a visible focus ring.
+- [ELGLabs/wifi-manager](https://github.com/ELGLabs/wifi-manager/tree/OmegaPI) ports the command interface of [Onion Wi-Fi Manager](https://github.com/OnionIoT/wifi-manager) to Debian under GPL-3.0-only. It communicates with OmegaPI using a subprocess.
+- Both full fork archives and revision files are in the source bundle. The image includes the fork licenses in `/usr/share/doc/omegapi/`. Python runtime packages are recorded in the Debian package list. No legacy Polymer dependencies or proprietary OnionOS bundles are served.
+
 ## Debian
 
 Each Debian package retains its own license and copyright. See `/usr/share/doc/<package>/copyright` and `/usr/share/common-licenses/` in the image. The published source artifact contains matching source packages identified by the target dpkg database, including the Debian patches, upstream archives and .dsc files. It also includes a source snapshot of the build scripts and the full kernel source tree at the recorded kernel commit. The original v0.1.0 kit uses the upstream Linux tarball and the board changes from its matching OmegaPI source snapshot.

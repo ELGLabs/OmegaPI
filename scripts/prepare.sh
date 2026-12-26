@@ -18,7 +18,7 @@ cat "$out/malta.config" | grep -E 'CONFIG_(EXT4_FS|BLK_DEV_SD|ATA_PIIX|SCSI|SCSI
 tar -C kernel -cf "$out/malta-modules.tar" lib/modules
 if [[ ${1:-} = --guest-only ]]; then exit 0; fi
 debootstrap --arch=mipsel --foreign --variant=minbase --merged-usr --components=main \
-  --include=sysvinit-core,sysvinit-utils,initscripts,ifupdown,iproute2,iputils-ping,isc-dhcp-client,netbase,procps,kmod,ca-certificates,less,nano,gzip,xz-utils,tzdata,gpiod,python3,python3-libgpiod,python3-smbus,python3-spidev,python3-serial,i2c-tools,avrdude,iw,wpasupplicant,hostapd,wireless-regdb,dnsmasq-base,usbutils,ethtool,rfkill,nftables,alsa-utils,picocom,udev,libgpiod2,psmisc,openssh-server \
+  --include=sysvinit-core,sysvinit-utils,initscripts,ifupdown,iproute2,iputils-ping,isc-dhcp-client,netbase,procps,kmod,ca-certificates,less,nano,gzip,xz-utils,tzdata,gpiod,python3,python3-libgpiod,python3-smbus,python3-spidev,python3-serial,i2c-tools,avrdude,iw,wpasupplicant,hostapd,wireless-regdb,dnsmasq-base,usbutils,ethtool,rfkill,nftables,alsa-utils,picocom,udev,libgpiod2,psmisc,openssh-server,python3-tornado,python3-pampy,python3-six,python3-ptyprocess \
   --keyring=/usr/share/keyrings/debian-archive-keyring.gpg bookworm "$temp/rootfs" "$mirror"
 du -sh rootfs
 tar -C rootfs -cf "$out/first-stage.tar" .
