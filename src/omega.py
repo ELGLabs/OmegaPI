@@ -24,6 +24,7 @@ ORIGIN = Path("/run/omega-origin")
 PROFILES = Path("/etc/omegapi")
 WLAN = Path("/sys/class/net/wlan0")
 SSH_START = Path("/usr/local/sbin/omega-ssh")
+MDNS = Path("/usr/local/sbin/omega-mdns")
 AP_ADDRESS = "192.168.3.1"
 ROLES = ("station", "ap")
 GPIO = Path("/sys/class/gpio")
@@ -236,10 +237,69 @@ def pwm(args):
     write(channel / "enable", 1)
 
 
+MORSE = dict(zip(
+    "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+    (".- -... -.-. -.. . ..-. --. .... .. .--- -.- .-.. -- -. --- .--. "
+     "--.- .-. ... - ..- ...- .-- -..- -.-- --.. "
+     "----- .---- ..--- ...-- ....- ..... -.... --... ---.. ----.").split(),
+))
+
+
+def morse_pattern(message):
+    """Return (brightness, units), with 1, 3 and 7 unit gaps."""
+    if not re.fullmatch(r"[A-Za-z0-9 ]{1,48}", message) or not message.strip():
+        raise ValueError("Enter 1–48 ASCII letters, numbers or spaces")
+    steps = []
+    for word_index, word in enumerate(message.upper().split()):
+        if word_index:
+            steps.append((0, 7))
+        for index, letter in enumerate(word):
+            if index:
+                steps.append((0, 3))
+            for position, symbol in enumerate(MORSE[letter]):
+                if position:
+                    steps.append((0, 1))
+                steps.append((1, 3 if symbol == "-" else 1))
+    return steps
+
+
 def led(args):
     if args.mode in ("on", "off"):
         write(LED / "trigger", "none")
         write(LED / "brightness", int(args.mode == "on"))
+    elif args.mode == "timer":
+        if not all(1 <= delay <= 60000 for delay in (args.on_ms, args.off_ms)):
+            raise ValueError("Choose LED delays of 1–60000 ms")
+        write(LED / "trigger", "timer")
+        write(LED / "delay_on", args.on_ms)
+        write(LED / "delay_off", args.off_ms)
+    elif args.mode == "morse":
+        steps = morse_pattern(args.message)
+        if not 40 <= args.unit_ms <= 500 or sum(n for _, n in steps) * args.unit_ms > 30000:
+            raise ValueError("Use a 40–500 ms unit and up to 30 seconds of Morse")
+        # Remember both the trigger and its settings. Always finish a manual
+        # sequence in the state the caller found, including after Ctrl+C.
+        match = re.search(r"\[([\w-]+)\]", read(LED / "trigger"))
+        if not match:
+            raise RuntimeError("Cannot determine the current LED trigger")
+        trigger = match[1]
+        settings = {}
+        if trigger == "timer":
+            settings = {key: read(LED / key) for key in ("delay_on", "delay_off")}
+        elif trigger == "none":
+            settings = {"brightness": read(LED / "brightness")}
+        elif trigger not in ("default-on", "heartbeat"):
+            raise RuntimeError("Select a manual, heartbeat or timer LED mode first")
+        write(LED / "trigger", "none")
+        try:
+            for level, units in steps:
+                write(LED / "brightness", level)
+                time.sleep(units * args.unit_ms / 1000)
+        finally:
+            write(LED / "brightness", 0)
+            write(LED / "trigger", trigger)
+            for key, value in settings.items():
+                write(LED / key, value)
     else:
         write(LED / "trigger", args.mode)
 
@@ -515,6 +575,8 @@ def connected_channel():
 def down_ap():
     if not (RUN / "ap").exists():
         return
+    if MDNS.exists():
+        subprocess.run([str(MDNS), "stop"], timeout=12)
     web = Path("/usr/local/sbin/omega-web")
     if web.exists():
         run(str(web), "stop")
@@ -643,6 +705,11 @@ ap_isolate=1
     if web.exists():
         if subprocess.run([str(web), "start"]).returncode:
             print("Web console unavailable. Check /run/omega-web.log", file=sys.stderr)
+    if MDNS.exists():
+        if subprocess.run([str(MDNS), "start"], timeout=12).returncode:
+            print("Local name discovery unavailable", file=sys.stderr)
+        else:
+            print("Local name:", read(RUN / "mdns"))
 
 
 def start_client(args, key):
@@ -780,9 +847,15 @@ def parser():
         pin.add_argument("pin", type=int, choices=(*PINS, *SHARED))
         if action == "set":
             pin.add_argument("value", type=int, choices=(0, 1))
-    light = commands.add_parser("led")
-    light.set_defaults(func=led)
-    light.add_argument("mode", choices=("on", "off", "timer", "heartbeat"))
+    light = group("led", led)
+    for action in ("on", "off", "heartbeat"):
+        light.add_parser(action)
+    timer = light.add_parser("timer")
+    timer.add_argument("--on-ms", type=int, default=500)
+    timer.add_argument("--off-ms", type=int, default=500)
+    morse = light.add_parser("morse", help="Blink a message once, then restore the LED")
+    morse.add_argument("message")
+    morse.add_argument("--unit-ms", type=int, default=150)
     groups = group("mux", mux)
     groups.add_parser("get").add_argument("group", nargs="?", choices=MUX_MODES)
     switch = groups.add_parser("set")
@@ -881,7 +954,7 @@ def main():
     RUN.mkdir(mode=0o700, exist_ok=True)
     if args.func is arduino and args.mode == "serial":
         arduino(args)
-    lock_name = "wifi.lock" if args.func is wifi else "lock"
+    lock_name = {wifi: "wifi.lock", led: "led.lock"}.get(args.func, "lock")
     with (RUN / lock_name).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         args.func(args)

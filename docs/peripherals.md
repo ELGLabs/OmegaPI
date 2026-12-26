@@ -33,14 +33,16 @@ lsusb -t
 | Storage | `/dev/mmcblk0p1` | Read-only Debian carrier. The kernel uses the SDXC pin group. |
 | USB host | EHCI/OHCI | Mass storage, USB serial, HID, UVC and USB audio drivers are built in. |
 
-Observe the [Onion special pin requirements](https://documentation.onioniot.com/omega2-docs/hardware-interfaces/special-pins/). The Omega pins use 3.3 V logic. Do not wire 5 V Arduino outputs directly to the module. Preserve GPIO11 and the boot strap levels. Do not assign the shared flash pins or SW_RST as free outputs. No flash MTD device is registered. The read-only SPI driver caches just the first KiB of the factory partition for calibration and MAC cells.
+Observe the [Onion special pin requirements](https://docs.onion.io/omega2-docs/using-gpios.html). The Omega pins use 3.3 V logic. Do not wire 5 V Arduino outputs directly to the module. Preserve GPIO11 and the boot strap levels. Do not assign the shared flash pins or SW_RST as free outputs. No flash MTD device is registered. The read-only SPI driver caches just the first KiB of the factory partition for calibration and MAC cells.
 
 ## GPIO, LED and PWM
 
-Only use outputs on a known, unloaded pin or a compatible circuit. The LED command uses Linux triggers.
+Only use outputs on a known, unloaded pin or a compatible circuit. The [amber LED](https://docs.onion.io/omega2-docs/the-omega-led.html) supports Linux heartbeat and timer triggers. Morse blinks once in userspace and restores the previous LED mode. Timing is approximate. Use up to 48 letters, digits or spaces, with a maximum of 30 seconds per message.
 
 ```sh
 omega led heartbeat
+omega led timer --on-ms 500 --off-ms 120
+omega led morse SOS --unit-ms 150
 omega led on
 omega gpio get 0
 omega gpio set 0 1
@@ -74,7 +76,7 @@ omega mux set uart2 uart
 
 ### Onion command compatibility
 
-These entry points cover common [GPIO commands](https://documentation.onioniot.com/omega2-legacy/Doing-Stuff/Using-GPIOs/) and [pin multiplexing](https://documentation.onioniot.com/omega2-docs/hardware-interfaces/pin-multiplexing/). They call the same Linux interfaces and apply the same pin restrictions as `omega`.
+These entry points cover common [GPIO commands](https://docs.onion.io/omega2-docs/using-gpios.html) and [pin multiplexing](https://docs.onion.io/omega2-docs/pin-multiplexing.html). They call the same Linux interfaces and apply the same pin restrictions as `omega`.
 
 | Command | Supported forms |
 | --- | --- |
@@ -134,7 +136,7 @@ The helper accepts one to 4096 bytes in each phase and 100 kHz to 10 MHz. It onl
 
 ## Arduino Dock 2
 
-The [Dock wiring](https://documentation.onioniot.com/omega2-legacy/Hardware-Overview/Docks/Arduino-Dock-2/) allows serial operation and ISP. Select the sketch's actual baud rate. Exit picocom with Ctrl-A then Ctrl-X. The serial terminal does not require programming the AVR.
+The [Dock wiring](https://docs.onion.io/omega2-docs/arduino-dock-2.html) allows serial operation and ISP. Select the sketch's actual baud rate. Exit picocom with Ctrl-A then Ctrl-X. The serial terminal does not require programming the AVR.
 
 ```sh
 omega arduino serial 115200
@@ -149,7 +151,7 @@ For intentional ISP programming, see `omega arduino flash --help`. A write requi
 
 ## Wi-Fi and Ethernet
 
-OmegaPI follows Onion's [AP naming and addressing](https://documentation.onioniot.com/omega2-docs/networking/wifi/), [initial Wi-Fi passphrase](https://docs.onion.io/omega2-docs/first-time-setup-command-line.html) and [SSH login](https://documentation.onioniot.com/omega2-docs/quickstart/connecting-with-ssh/). See [first boot](install.md#first-boot) for the exact prompts.
+OmegaPI follows Onion's [AP naming and addressing](https://docs.onion.io/omega2-docs/the-omega-and-wireless-connectivity.html), [initial Wi-Fi passphrase](https://docs.onion.io/omega2-docs/first-time-setup-command-line.html) and [SSH login](https://docs.onion.io/omega2-docs/connecting-to-the-omega-terminal.html). See [first boot](install.md#first-boot) for the exact prompts.
 
 - Join `Omega-XXXX` on 2.4 GHz. The suffix is the last four hexadecimal digits of `wlan0`’s MAC in uppercase.
 - `ap0` uses WPA2-PSK/CCMP on channel 6 by default. Clients are isolated. DHCP leases `192.168.3.100` through `192.168.3.150`. When a saved router supplies a default route on `wlan0`, the Omega shares it with clients on `ap0` using IPv4 NAT. Clients get `192.168.3.1` as their gateway and DNS server. Without an upstream route the AP stays local.
@@ -206,4 +208,4 @@ omega wifi forget ap
 
 For the MT7688 and Arduino Dock 2, see [what was measured on the board](board-results.md).
 
-The build checks the hardware configuration, embedded device tree, RAM address ranges, firmware, matching root and kernel, SD path and transfer checksums. QEMU runs the Debian guest with 128 MiB and checks the target commands and language bindings. Tests use two simulated radios, a GPIO bank and a read-only [Dock ISP model](build.md). These tests check software behaviour independently of the physical trials. UART, bus and network data transfers to external devices require physical peers.
+The build checks the hardware configuration, embedded device tree, RAM address ranges, firmware, matching root and kernel, SD path and transfer checksums. QEMU runs the Debian guest with 128 MiB and checks the target commands and language bindings. Tests use three simulated radios, a GPIO bank and a read-only [Dock ISP model](build.md). These tests check software behaviour independently of the physical trials. UART, bus and network data transfers to external devices require physical peers.

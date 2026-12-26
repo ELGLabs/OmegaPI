@@ -19,6 +19,55 @@ class HardwareTests(unittest.TestCase):
     def parse(self, line):
         return omega.parser().parse_args(line.split())
 
+    def test_custom_led_blink_and_restore(self):
+        self.assertEqual(
+            omega.morse_pattern("a b"),
+            [
+                (1, 1),
+                (0, 1),
+                (1, 3),
+                (0, 7),
+                (1, 3),
+                (0, 1),
+                (1, 1),
+                (0, 1),
+                (1, 1),
+                (0, 1),
+                (1, 1),
+            ],
+        )
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(omega, "LED", Path(tmp)),
+        ):
+            light = Path(tmp)
+            for invalid in (
+                "morse ?",
+                "morse 000000000 --unit-ms 500",
+                "timer --off-ms -1",
+            ):
+                with self.assertRaises(ValueError):
+                    omega.led(self.parse("led " + invalid))
+                self.assertFalse(list(light.iterdir()))
+            omega.led(self.parse("led timer --on-ms 75 --off-ms 120"))
+            (light / "trigger").write_text("none [timer] heartbeat")
+            with (
+                patch("omega.time.sleep", side_effect=KeyboardInterrupt),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                omega.led(self.parse("led morse SOS"))
+            self.assertEqual(omega.read(light / "trigger"), "timer")
+            self.assertEqual(omega.read(light / "delay_on"), "75")
+            self.assertEqual(omega.read(light / "delay_off"), "120")
+            (light / "trigger").write_text("[none] timer heartbeat")
+            (light / "brightness").write_text("1")
+            with patch("omega.time.sleep") as sleep:
+                omega.led(self.parse("led morse SOS"))
+                self.assertEqual(
+                    sum(round(c.args[0] * 1000) for c in sleep.call_args_list), 4050
+                )
+            self.assertEqual(omega.read(light / "brightness"), "1")
+
     def test_safe_defaults(self):
         reserved = {
             4,
