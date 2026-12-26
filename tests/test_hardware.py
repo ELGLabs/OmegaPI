@@ -141,6 +141,10 @@ class HardwareTests(unittest.TestCase):
             )
         args = omega.arguments("fast-gpio", ["pwm", "20", "1200", "40"])
         self.assertEqual((args.channel, args.hz, args.percent), (2, 1200, 40))
+        args = omega.arguments("fast-gpio", ["pwm", "14", "60", "25"])
+        self.assertEqual(
+            (args.func, args.pin, args.hz, args.percent), (omega.soft_pwm, 14, 60, 25)
+        )
         args = omega.arguments("omega2-ctrl", ["gpiomux", "set", "uart2", "gpio"])
         self.assertEqual(
             (args.func, args.group, args.function), (omega.mux, "uart2", "gpio")
@@ -154,6 +158,26 @@ class HardwareTests(unittest.TestCase):
                 omega.arguments("gpioctl", ["dirout-high", "19"])
             with self.assertRaises(SystemExit):
                 omega.arguments("omega2-ctrl", ["gpiomux", "set", "uart0", "gpio"])
+
+    def test_software_pwm_rejects_bad_timing_before_pin_access(self):
+        with patch.object(omega, "gpio") as gpio:
+            for hz, percent in (
+                (0, 10),
+                (9999, 1),
+                (1000, 99),
+                (210, 2),
+                (10, -1),
+                (1, 101),
+            ):
+                with self.assertRaises(ValueError):
+                    omega.soft_pwm(self.parse(f"soft-pwm 14 {hz} {percent}"))
+            gpio.assert_not_called()
+            for level in (0, 1):
+                omega.soft_pwm(self.parse(f"soft-pwm 1 25 {level * 100}"))
+                action = gpio.call_args.args[0]
+                self.assertEqual(
+                    (action.mode, action.pin, action.value), ("set", 1, level)
+                )
 
     def test_in_use_pwm_cannot_change(self):
         with (

@@ -21,6 +21,7 @@ install -m755 src/serial_tools.py "$bin/omega-serial"
 install -m755 src/omega_compat.py "$bin/omega-compat"
 for name in uci ubus; do ln -s omega-compat "$bin/$name"; done
 mipsel-linux-gnu-gcc -Wall -Werror -Os -s -o "$bin/omega-camera" src/omega-camera.c
+mipsel-linux-gnu-gcc -Wall -Werror -Os -s -o "$bin/omega-softpwm" src/omega-softpwm.c
 install -m755 "$web/omega-web" "$bin/omega-web"
 install -m755 "$wifi/wifi_setup.py" "$bin/wifisetup"
 for name in wifi wifimanager wifi-manager; do ln -s wifisetup "$bin/$name"; done

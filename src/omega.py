@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import select
 import signal
 import stat
 import subprocess
@@ -30,6 +31,7 @@ GPIO = Path("/sys/class/gpio")
 PWM = Path("/sys/class/pwm")
 LED = Path("/sys/class/leds/amber:system")
 ONEWIRE = Path("/sys/kernel/omegapi_w1/gpio")
+SOFTPWM = Path("/usr/local/sbin/omega-softpwm")
 # Pads free with the default Arduino Dock 2 mux. Access other functions through
 # the corresponding Linux driver. In particular, never treat GPIO19 as PWM.
 PINS = (0, 1, 2, 3, 14, 35, 36, 37)
@@ -155,6 +157,75 @@ def pin_info(pin, directory, direction):
             line.release()
 
 
+def stop_soft_pwm(pin):
+    """Unlink the run marker and wait for the worker to release its value fd."""
+    marker = RUN / f"soft-pwm-{pin}"
+    if not marker.is_file():
+        return
+    with marker.open("rb") as control:
+        marker.unlink()
+
+        def stopped():
+            try:
+                fcntl.flock(control, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return True
+            except BlockingIOError:
+                return False
+
+        wait_for(stopped, "PWM worker did not stop")
+
+
+def soft_pwm(args):
+    if args.pin not in PINS or not 1 <= args.hz <= 1000 or not 0 <= args.percent <= 100:
+        raise ValueError("Use a general GPIO, 1–1000 Hz and 0–100 percent")
+    if args.percent in (0, 100):
+        gpio(
+            argparse.Namespace(mode="set", pin=args.pin, value=int(args.percent == 100))
+        )
+        return
+    if min(args.percent, 100 - args.percent) * 100 < args.hz:
+        raise ValueError(
+            "Software PWM requires both pulses to be at least 100 microseconds"
+        )
+    if not SOFTPWM.is_file():
+        raise RuntimeError("Missing software PWM helper")
+    pin = args.pin
+    marker = RUN / f"soft-pwm-{pin}"
+    gpio(argparse.Namespace(mode="set", pin=pin, value=0))
+    worker = None
+    try:
+        with (
+            marker.open("xb") as control,
+            (GPIO / f"gpio{pin}" / "value").open("wb", buffering=0) as value,
+        ):
+            fcntl.flock(control, fcntl.LOCK_EX)
+            worker = subprocess.Popen(
+                [
+                    str(SOFTPWM),
+                    str(value.fileno()),
+                    str(control.fileno()),
+                    str(args.hz),
+                    str(args.percent),
+                ],
+                pass_fds=(value.fileno(), control.fileno()),
+                start_new_session=True,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+            )
+            with worker.stdout as ready:
+                if not select.select([ready], [], [], 4)[0] or ready.read(1) != b"1":
+                    raise RuntimeError("Could not start software PWM")
+    except BaseException:
+        marker.unlink(missing_ok=True)
+        if worker is not None:
+            worker.terminate()
+            worker.wait(timeout=3)
+        gpio(argparse.Namespace(mode="release", pin=pin))
+        raise
+    print(f"Software PWM on GPIO{pin}: {args.hz} Hz, {args.percent}%")
+
+
 def gpio(args, quiet=False):
     if args.mode == "list":
         print("General GPIOs:", *PINS)
@@ -185,6 +256,7 @@ def gpio(args, quiet=False):
         if not quiet:
             print(value)
         return value
+    stop_soft_pwm(pin)
     if args.mode == "release":
         if owned.exists() and directory.is_dir():
             write(directory / "direction", "in")
@@ -904,6 +976,11 @@ def parser():
     main.add_argument("--require-all", action="store_true")
     main.set_defaults(func=status)
     pins = group("gpio", gpio)
+    software = commands.add_parser("soft-pwm", help="Software PWM for indicator LEDs")
+    software.set_defaults(func=soft_pwm)
+    software.add_argument("pin",type=int,choices=PINS)
+    software.add_argument("hz",type=int)
+    software.add_argument("percent",type=int)
     pins.add_parser("list")
     for action in ["get", "set", "input", "direction", "release"]:
         pin = pins.add_parser(action)
@@ -1005,9 +1082,12 @@ def arguments(program, argv):
             argv = ["gpio", *argv]
         elif program == "fast-gpio" and len(argv) == 4 and argv[0] == "pwm":
             by_pad = {str(pin): channel for channel, pin in PWM_PADS.items()}
-            if argv[1] not in by_pad:
-                raise ValueError("Hardware PWM uses GPIO18, GPIO20 or GPIO21")
-            argv = ["pwm", "set", *argv[2:], "--channel", str(by_pad[argv[1]])]
+            if argv[1] in by_pad:
+                argv = ["pwm", "set", *argv[2:], "--channel", str(by_pad[argv[1]])]
+            elif argv[1] in {str(pin) for pin in PINS}:
+                argv = ["soft-pwm", *argv[1:]]
+            else:
+                raise ValueError("Reserved or unavailable PWM pin")
         elif len(argv) == 2 and argv[0] in forms[program]:
             action, *value = forms[program][argv[0]]
             argv = ["gpio", action, argv[1], *value]

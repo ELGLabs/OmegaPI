@@ -82,11 +82,17 @@ These entry points cover common [GPIO commands](https://docs.onion.io/omega2-doc
 | --- | --- |
 | `gpioctl` | `dirin`, `dirout`, `dirout-high`, `dirout-low`, `get`, `set`, `clear`, `release` followed by the pin number |
 | `fast-gpio` | `set-input PIN`, `set-output PIN`, `get-direction PIN`, `read PIN`, `set PIN 0` or `set PIN 1`, `release PIN` |
-| `fast-gpio pwm PIN HZ PERCENT` | Hardware PWM on 18, 20 or 21 after selecting its PWM mode. Stop with `omega pwm off --channel N`. |
+| `fast-gpio pwm PIN HZ PERCENT` | Hardware PWM on 18, 20 or 21 after selecting its PWM mode. Use `omega pwm off --channel N` to stop it. General GPIOs support software PWM. |
 | `omega2-ctrl gpiomux` | `get`, `set pwm0 gpio`, `set pwm0 pwm`, `set uart2 uart`, `set uart2 gpio`, `set uart2 pwm23` |
 | `arduino-dock` | Same subcommands and write confirmation as `omega arduino` |
 
-`dirout` and `set-output` start low. Use `dirout-high` for an initial high level. The compatibility commands provide shell syntax, without the direct register timing or software PWM of Onion’s original utility.
+`dirout` and `set-output` start low. Use `dirout-high` for an initial high level.
+
+### Software PWM
+
+Use **PWM Control → Software PWM** or `fast-gpio pwm 14 50 25` for a 50 Hz, 25% duty cycle on a free GPIO14. This is for indicator LEDs. Linux scheduling affects timing. Use hardware PWM for precise timing and servos.
+
+Software PWM accepts GPIO0–3, 14 and 35–37, integer frequencies from 1 to 1000 Hz and integer duty cycles from 0 to 100%. Both phases of a pulse must last at least 100 µs. At 0% or 100% the pin holds a constant level. `fast-gpio set 14 0` stops the worker and holds the output low. `fast-gpio release 14` returns the line to input.
 
 ## Python 3 compatibility
 

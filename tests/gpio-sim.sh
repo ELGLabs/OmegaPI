@@ -48,6 +48,26 @@ gpioctl dirin 0
 test "$(omega gpio direction 0)" = input
 omega gpio release 0
 test ! -d /sys/class/gpio/gpio0
+fast-gpio pwm 14 5 50
+test -e /run/omegapi/soft-pwm-14
+python3 - <<'PY'
+import time
+from pathlib import Path
+pin = Path("/sys/class/gpio/gpio14/value")
+seen = set()
+for i in range(100):
+    seen.add(pin.read_text().strip())
+    if seen == {"0", "1"}:
+        break
+    time.sleep(0.02)
+assert seen == {"0", "1"}, seen
+PY
+fast-gpio set 14 0
+test ! -e /run/omegapi/soft-pwm-14
+test "$(cat /sys/class/gpio/gpio14/value)" = 0
+omega gpio release 14
+test ! -d /sys/class/gpio/gpio14
+echo SOFTWARE-PWM-PASS
 omega gpio get 0
 omega gpio direction 0
 if gpioctl dirout-high 19 2>/dev/null; then exit 13; fi

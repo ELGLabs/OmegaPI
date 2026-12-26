@@ -67,6 +67,7 @@ def verify_layout(base):
             "wifisetup",
             "omega-expansion",
             "omega-camera",
+            "omega-softpwm",
             "omega-serial",
             "omega-compat",
             *ALIASES,
