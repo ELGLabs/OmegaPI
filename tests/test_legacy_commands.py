@@ -1,0 +1,118 @@
+# SPDX-License-Identifier: GPL-2.0-only
+"""Examples from the Omega2 guide on private, simulated Debian profiles."""
+
+import argparse
+import contextlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import omega
+import omega_compat as compat
+import omega_network as networks
+
+
+class LegacyCommands(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        for name in ("WLAN", "RUN", "PROFILES", "ORIGIN"):
+            redirect = patch.object(
+                omega, name, Path(tmp.name) / ("wlan0" if name == "WLAN" else name)
+            )
+            redirect.start()
+            self.addCleanup(redirect.stop)
+        omega.RUN.mkdir()
+        omega.WLAN.mkdir()
+        omega.ORIGIN.write_text("Debian ext4 persistent root\n")
+        omega.save_profile(
+            "ap", argparse.Namespace(ssid="Test network", channel=6), "a" * 64
+        )
+        omega.save_profile(
+            "station", argparse.Namespace(ssid="Other", no_dhcp=False), "b" * 64
+        )
+
+    def command(self, *argv):
+        output = io.StringIO()
+        with (
+            contextlib.redirect_stdout(output),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            compat.uci(omega, argv)
+        return output.getvalue().rstrip()
+
+    def test_named_and_positional_sections(self):
+        self.assertEqual(self.command("get", "wireless.ap.ssid"), "Test network")
+        listing = self.command("show", "wireless")
+        self.assertIn("wireless.@wifi-iface[0].ssid='Test network'", listing)
+        for secret in ("a" * 64, "b" * 64, ".key"):
+            self.assertNotIn(secret, listing)
+        for key in (
+            "wireless.ap.key",
+            "wireless.ap.ssid",
+            "network.wlan.ipaddr",
+            "system.@led[0].trigger",
+        ):
+            with self.assertRaises(ValueError):
+                self.command("set", key + "=invalid")
+        self.assertEqual(self.command("changes"), "")
+
+    def test_stage_commit_and_revert(self):
+        self.command("set", "network.wlan.ipaddr=192.168.9.1")
+        self.command("set", "wireless.ap.hidden=1")
+        self.assertFalse(hasattr(omega.load_profile("ap")[0], "address"))
+        self.assertEqual(self.command("get", "network.wlan.ipaddr"), "192.168.9.1")
+        self.command("commit", "network")
+        self.assertIn(".hidden=1", self.command("changes"))
+        self.command("revert", "wireless")
+        self.assertEqual(self.command("changes"), "")
+        self.assertEqual(self.command("get", "wireless.ap.hidden"), "0")
+        self.assertEqual(omega.load_profile("ap")[0].address, "192.168.9.1")
+        self.assertEqual(omega.load_profile("ap")[1], "a" * 64)
+        self.assertEqual(networks.active_address(omega), "192.168.3.1")
+
+    def test_led_and_radio_restore(self):
+        self.command("set", "system.@led[0].trigger=heartbeat")
+        self.command("set", "wireless.sta.disabled=1")
+        with patch.object(omega, "run") as run:
+            self.command("commit")
+            run.assert_called_once_with("/usr/local/sbin/omega", "led", "heartbeat")
+        self.assertEqual(self.command("get", "system.@led[0].sysfs"), "amber:system")
+        with (
+            patch.object(omega, "start_client") as station,
+            patch.object(omega, "start_ap") as ap,
+            patch.object(omega, "wait_for"),
+        ):
+            omega.saved_wifi(argparse.Namespace(mode="restore"))
+            ap.assert_called_once()
+            station.assert_not_called()
+            self.command("set", "wireless.radio0.disabled=1")
+            self.command("commit")
+            omega.saved_wifi(argparse.Namespace(mode="restore"))
+            self.assertEqual(ap.call_count, 1)
+            station.assert_not_called()
+            self.command("set", "wireless.radio0.disabled=0")
+            self.command("set", "wireless.sta.disabled=0")
+            self.command("commit")
+            omega.saved_wifi(argparse.Namespace(mode="restore"))
+            station.assert_called_once()
+
+    def test_status_and_gps(self):
+        self.assertFalse(compat.query(omega, "network.interface.wlan", "status")["up"])
+        with patch.object(omega, "run") as run:
+            run.return_value.stdout = json.dumps(
+                [{"addr_info": [dict(family="inet", local="192.0.2.20", prefixlen=24)]}]
+            )
+            result = compat.query(omega, "network.interface.wwan", "status")
+            self.assertEqual(
+                result["ipv4-address"], [{"address": "192.0.2.20", "mask": 24}]
+            )
+            run.return_value.stdout = '{"signal":false}'
+            self.assertFalse(compat.query(omega, "gps", "info")["signal"])
+            with self.assertRaises(ValueError):
+                compat.query(omega, "other", "info")

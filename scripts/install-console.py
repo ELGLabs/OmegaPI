@@ -29,9 +29,17 @@ ALIASES = {
 }
 EXPANSIONS = {
     name: "omega-expansion"
-    for name in ("relay-exp", "pwm-exp", "oled-exp", "adc-exp", "power-dock2", "qwiic-exp")
+    for name in (
+        "relay-exp",
+        "pwm-exp",
+        "oled-exp",
+        "adc-exp",
+        "power-dock2",
+        "qwiic-exp",
+    )
 }
-ALIASES.update(EXPANSIONS)
+NEW_ALIASES = {**EXPANSIONS, "uci": "omega-compat", "ubus": "omega-compat"}
+ALIASES.update(NEW_ALIASES)
 DEPS = {"python3-pampy", "python3-six", "python3-ptyprocess", "python3-tornado"}
 
 
@@ -60,6 +68,7 @@ def verify_layout(base):
             "omega-expansion",
             "omega-camera",
             "omega-serial",
+            "omega-compat",
             *ALIASES,
         ]
     )
@@ -158,7 +167,7 @@ def existing_install(files, root=Path("/"), base=BASE):
             )
             if digest(src) == known[rel]:
                 continue
-        elif not fresh and src.is_symlink() and rel.name not in EXPANSIONS:
+        elif not fresh and src.is_symlink() and rel.name not in NEW_ALIASES:
             require(
                 dst.is_symlink() and os.readlink(dst) == os.readlink(src),
                 f"Unexpected command link: {dst}",

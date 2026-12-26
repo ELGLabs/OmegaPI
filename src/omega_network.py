@@ -20,6 +20,55 @@ from pathlib import Path
 
 LIMIT = 12
 DEFAULT_AP = "192.168.3.1"
+RADIO_DISABLED = "wireless.radio0.disabled"
+STA_DISABLED = "wireless.sta.disabled"
+LED_TRIGGER = "system.@led[0].trigger"
+LED_MODES = {
+    "none": "off",
+    "default-on": "on",
+    "heartbeat": "heartbeat",
+    "timer": "timer",
+}
+
+
+def preferences(hw):
+    path = hw.PROFILES / "settings.json"
+    if not path.exists():
+        return {}
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 1024:
+        raise ValueError("Invalid board settings")
+    data = json.loads(hw.read(path))
+    validate_preferences(data)
+    return data
+
+
+def validate_preferences(data):
+    options = {
+        RADIO_DISABLED: ("0", "1"),
+        STA_DISABLED: ("0", "1"),
+        LED_TRIGGER: LED_MODES,
+    }
+    if not isinstance(data, dict) or any(
+        k not in options or not isinstance(v, str) or v not in options[k]
+        for k, v in data.items()
+    ):
+        raise ValueError("Invalid board settings")
+
+
+def write_preferences(hw, settings):
+    validate_preferences(settings)
+    hw.check_storage(create=True)
+    with tempfile.NamedTemporaryFile("w", dir=hw.PROFILES, delete=False) as output:
+        temp = Path(output.name)
+        try:
+            json.dump(settings, output)
+            output.flush()
+            os.fsync(output.fileno())
+            os.replace(temp, hw.PROFILES / "settings.json")
+        finally:
+            temp.unlink(missing_ok=True)
+
+
 # Only visit the channels that the OmegaPI AP and station can use.
 FREQUENCIES = tuple(str(2407 + 5 * ch) for ch in range(1, 12))
 
@@ -714,6 +763,12 @@ def update(hw, req, entries):
 
 def restore(hw, stations, ap):
     """One radio. Try known networks in priority order, then restore the AP."""
+    config = preferences(hw)
+    if config.get(RADIO_DISABLED) == "1":
+        print("Saved radio setting is disabled. Enable it over UART.")
+        return
+    if config.get(STA_DISABLED) == "1":
+        stations = []
     error = None
     for profile in stations:
         if getattr(profile[0], "disabled", False):
@@ -811,6 +866,7 @@ def command(hw, args):
         print(json.dumps(scan(hw)))
     elif args.mode == "reload":
         hw.check_storage()
+        preferences(hw)
         stations = profiles(hw, "station")
         ap = hw.load_profile("ap")
         if not ap and (hw.RUN / "ap").exists() and not args.allow_ap_stop:

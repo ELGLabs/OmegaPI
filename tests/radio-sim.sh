@@ -13,6 +13,8 @@ iw dev ap0 info | grep -F "ssid $ssid"
 avahi-daemon --check
 grep -ixF "$ssid.local" /run/omegapi/mdns
 ip -br addr show dev ap0 | grep -F '192.168.3.1/24'
+ubus call network.interface.wlan status | grep -F '"address": "192.168.3.1"'
+uci get 'wireless.@wifi-iface[0].ssid' | grep -Fx "$ssid"
 test "$(ss -H -ltn 'sport = :22' | awk '{print $4}')" = 192.168.3.1:22
 nft list table ip omegapi_ssh | grep -F 'iifname != "ap0" drop'
 omega-web status || { cat /run/omega-web.log; exit 1; }
@@ -96,6 +98,7 @@ ip netns exec router dnsmasq --conf-file=/dev/null --interface=uplink --bind-int
     --dhcp-range=192.0.2.10,192.0.2.19,255.255.255.0,1h --dhcp-leasefile=/tmp/upstream.leases
 printf '%s\n' test-upstream | omega wifi connect OmegaPI-upstream --password-stdin
 ip -4 route show default dev wlan0 | grep -F 192.0.2.1
+ubus call network.interface.wwan status | grep -F '"address": "192.0.2.'
 printf '%s\n' test-downstream | omega wifi ap OmegaPI-downstream --password-stdin --address 192.168.9.1
 iw dev ap0 info | grep -F 'channel 8 '
 test -f /run/omegapi/sharing.json

@@ -392,6 +392,13 @@ def boot_wifi():
     wait_for(lambda: (WLAN / "address").exists(), "No wlan0", 20)
     if "Debian ext4 persistent root" in read(ORIGIN).splitlines():
         check_storage(create=True)
+        settings = omega_network.preferences(sys.modules[__name__])
+        if omega_network.LED_TRIGGER in settings and LED.exists():
+            mode = omega_network.LED_MODES[settings[omega_network.LED_TRIGGER]]
+            try:
+                led(arguments("omega", ["led", mode]))
+            except (OSError, RuntimeError) as error:
+                print("Cannot restore system LED:", error, file=sys.stderr)
         # Record that the default was installed independently of the AP
         # file. Removing a saved AP must not bring the public key back.
         done = PROFILES / "initialized"
