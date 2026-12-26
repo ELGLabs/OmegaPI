@@ -14,7 +14,7 @@ from pathlib import Path
 from zoneinfo import available_timezones
 
 OMEGA = "/usr/local/sbin/omega"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 
 
 def device():

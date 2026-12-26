@@ -9,7 +9,7 @@ target="$stage/OmegaPI-console"
 mkdir -p "$target"/{files,packages}
 bash scripts/console-files.sh "$target/files"
 install -m755 scripts/install-console.py "$target/install.py"
-install -m644 scripts/console-0.4.0.sha256 "$target/"
+install -m644 scripts/console-0.4.*.sha256 "$target/"
 for pkg in python3-pampy python3-ptyprocess python3-six python3-tornado; do
     tar --wildcards -xf build/first-stage.tar --strip-components=5 -C "$target/packages" \
         "./var/cache/apt/archives/$pkg"'_*.deb'
@@ -27,7 +27,7 @@ for pkg in python3-pampy python3-ptyprocess python3-six python3-tornado; do
 done
 (
     cd "$target"
-    find files packages console-0.4.0.sha256 -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS
+    find files packages console-0.4.*.sha256 -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum >SHA256SUMS
     sha256sum -c --quiet SHA256SUMS
 )
 tar --sort=name --mtime='@0' --owner=0 --group=0 --numeric-owner \

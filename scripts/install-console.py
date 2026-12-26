@@ -25,6 +25,11 @@ ALIASES = {
     "oupgrade": "onion",
     "onion-console": "onion",
 }
+EXPANSIONS = {
+    name: "omega-expansion"
+    for name in ("relay-exp", "pwm-exp", "oled-exp", "adc-exp", "power-dock2")
+}
+ALIASES.update(EXPANSIONS)
 DEPS = {"python3-pampy", "python3-six", "python3-ptyprocess", "python3-tornado"}
 
 
@@ -45,16 +50,36 @@ def verify_layout(base):
     ok = {HW, HW.with_name("omega_network.py"), Path("etc/pam.d/omegapi")}
     ok.update(
         Path("usr/local/sbin") / name
-        for name in ["omega-web", "onion", "wifisetup", *ALIASES]
+        for name in ["omega-web", "onion", "wifisetup", "omega-expansion", *ALIASES]
     )
     ok.update(
         Path("usr/share/doc/omegapi") / name
         for name in [
             "COPYING.console",
+            "COPYING.expansion",
             "COPYING.wifi-manager",
             "console.commit",
             "wifi-manager.commit",
         ]
+    )
+    ok.update(
+        Path("usr/lib") / f"libonion{name}.so"
+        for name in ("i2c", "debug", "mcp23008", "relayexp", "pwmexp", "oledexp")
+    )
+    ok.update(
+        Path("usr/include") / f"{name}.h"
+        for name in (
+            "onion-i2c",
+            "onion-debug",
+            "onion-mcp23008-driver",
+            "relay-exp",
+            "pwm-exp",
+            "oled-exp",
+        )
+    )
+    ok.update(
+        HW.parent / "OmegaExpansion" / f"{name}.py"
+        for name in ("_exp", "AdcExp", "relayExp", "pwmExp", "oledExp")
     )
     files = []
     for src in (base / "files").rglob("*"):
@@ -89,11 +114,24 @@ def existing_install(files, root=Path("/"), base=BASE):
     known = {HW: OLD}
     if not fresh:
         known = {}
-        for line in (base / "console-0.4.0.sha256").read_text().splitlines():
-            sha, name = line.split("  ", 1)
-            known[Path(name)] = sha
-        require(known.get(HW) == digest(old), "Unknown or modified omega version")
-        require(known.keys() <= set(files), "Missing files from previous release")
+        for manifest in sorted(base.glob("console-0.4.*.sha256")):
+            candidate = {}
+            for line in manifest.read_text().splitlines():
+                sha, name = line.split("  ", 1)
+                candidate[Path(name)] = sha
+            if candidate.get(HW) == digest(old):
+                known = candidate
+                break
+        require(known, "Unknown or modified omega version")
+        # Legacy icons that are no longer served are left alone on existing cards.
+        retired = {
+            rel
+            for rel in known
+            if rel.parent == LIB / "public" and rel.suffix == ".png"
+        }
+        require(
+            known.keys() - retired <= set(files), "Missing files from previous release"
+        )
     changes = []
     for rel in files:
         src = base / "files" / rel
@@ -106,7 +144,7 @@ def existing_install(files, root=Path("/"), base=BASE):
             )
             if digest(src) == known[rel]:
                 continue
-        elif not fresh and src.is_symlink():
+        elif not fresh and src.is_symlink() and rel.name not in EXPANSIONS:
             require(
                 dst.is_symlink() and os.readlink(dst) == os.readlink(src),
                 f"Unexpected command link: {dst}",

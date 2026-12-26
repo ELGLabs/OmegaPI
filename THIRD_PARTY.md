@@ -21,7 +21,9 @@ The OpenWrt board description and [Onion Arduino Dock 2 configuration](https://g
 
 The image includes separate executables with their own licenses.
 
-- [ELGLabs/Onion-Console](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI) is an independent Debian port of [Onion Console](https://github.com/OnionIoT/Onion-Console), with the upstream app manifests and icons. The port uses AGPL-3.0-only. The console offers its corresponding source and license on the sign-in page and the launcher. The xterm.js and Fit addon builds retain the MIT notices alongside their JavaScript. The terminal stylesheet adds a visible focus ring.
+- The [Onion expansion libraries](src/expansion/README.md), their bindings and the expansion command frontend are separate AGPL-3.0-only components. See [the expansion license](src/expansion/COPYING) and the individual SPDX notices. The ADS1115 reader is an OmegaPI implementation under the same license.
+
+- [ELGLabs/Onion-Console](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI) is an independent Debian port of [Onion Console](https://github.com/OnionIoT/Onion-Console), with upstream app manifests, original SVG icons and an offline illustrated background. Manrope and Baloo 2 retain their SIL Open Font License notices. The port uses AGPL-3.0-only. The console offers its corresponding source and license on the sign-in page and the launcher. The xterm.js and Fit addon builds retain the MIT notices alongside their JavaScript. The terminal stylesheet adds a visible focus ring.
 - [ELGLabs/wifi-manager](https://github.com/ELGLabs/wifi-manager/tree/OmegaPI) ports the command interface of [Onion Wi-Fi Manager](https://github.com/OnionIoT/wifi-manager) to Debian under GPL-3.0-only. It communicates with OmegaPI using a subprocess.
 - Both full fork archives and revision files are in the source bundle. The image includes the fork licenses in `/usr/share/doc/omegapi/`. Python runtime packages are recorded in the Debian package list. No legacy Polymer dependencies or proprietary OnionOS bundles are served.
 

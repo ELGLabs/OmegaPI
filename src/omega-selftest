@@ -12,6 +12,20 @@ omega --help >/dev/null
 omega arduino --help >/dev/null
 arduino-dock --help >/dev/null
 omega2-ctrl gpiomux --help >/dev/null
+for program in oled-exp relay-exp adc-exp pwm-exp power-dock2; do
+    "$program" --help >/dev/null
+done
+python3 -B - <<'PY'
+from OmegaExpansion import _exp, relayExp, oledExp, pwmExp, AdcExp
+for name in ("relayexp", "pwmexp", "oledexp", "i2c", "mcp23008", "debug"):
+    _exp.library(name)
+# Exercise validation and the framebuffer loader without any bus access.
+import ctypes
+pixels = (ctypes.c_uint8 * 1024)()
+assert not _exp.library("oledexp").oledReadLcdData(b"ab" * 1024, pixels)
+assert pixels[0] == pixels[1023] == 0xab
+assert _exp.library("pwmexp").pwmSetupDriver(16, ctypes.c_float(10), ctypes.c_float(0))
+PY
 # Listing a programmer validates config syntax. Do not touch GPIOs.
 avrdude -C +/etc/avrdude-omega.conf -c '?' 2>&1 | grep -q 'omegadock'
 for name in mt7628_e1.bin mt7628_e2.bin regulatory.db regulatory.db.p7s; do
