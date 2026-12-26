@@ -7,9 +7,9 @@ Use this option to keep installed packages, settings and application files over 
 | Kernel and fallback SquashFS | The [usual SD carrier](boot.md) on partition 1 |
 | Optional selector | Alongside the SquashFS, with an additional `.root` suffix |
 | Writable Debian filesystem | First partition of a separate USB disk (`/dev/sda1`) or a dedicated second SD partition (`/dev/mmcblk0p2`) |
-| Wi-Fi profiles | Temporary by default. Use [`--save`](peripherals.md#remember-a-connection-on-a-writable-installation) for opt-in startup from `/etc/omegapi` on this installation. |
+| Wi-Fi profiles | The default WPA2 access point starts automatically. Use [`omega wifi passwd`](peripherals.md#wi-fi-and-ethernet) to change the password. |
 
-**Use trusted media and a controlled serial console.** The writable installation prompts for a local root password on first boot. A fallback to the development image still gives the first UART session a root shell. UUIDs, build IDs and checksums protect against mix-ups and corruption. They do not authenticate the owner of a disk.
+**Use trusted media.** Follow [first login](install.md#first-boot) and replace both public passwords. A fallback to RAM starts with the public defaults again. UUIDs, build IDs and checksums protect against mix-ups and corruption. They do not authenticate the owner of a disk.
 
 ## Use the USB image from Actions
 
@@ -17,7 +17,7 @@ Use this option to keep installed packages, settings and application files over 
 2. Extract `out/debian-usb.ext4.xz` with `xz -dk out/debian-usb.ext4.xz`. This is a 640 MiB **partition image** without a partition table. Restoring it replaces all data on its destination. Use an empty, unmounted first partition of at least 640 MiB on a separate USB disk, with a partition-image restore tool such as GNOME Disks. Confirm the target device and partition before writing. Do not restore it to the SD carrier, a whole disk or SPI flash.
 3. Copy the matching `out/debian12-<id>.sqfs.root` selector into `/omegapi-bookworm/` on the SD carrier. Keep its filename unchanged. The USB selector contains the three letters `USB`, a space, the ext4 UUID and a final newline.
 4. Attach the USB disk before powering up. Keep other mass-storage devices disconnected so the expected disk enumerates first. Use a powered hub if the drive requires more current than the carrier can supply. Boot using the matching uImage.
-5. At the first local setup prompt, choose a root password privately, then log in on ttyS0. The host-side boot monitor finishes before password entry. No default password or SSH server is provided.
+5. [Log in](install.md#first-boot) on UART0 or SSH. The new root password, Wi-Fi profile and SSH host key stay on the writable partition.
 
 Confirm the active root with the following commands.
 

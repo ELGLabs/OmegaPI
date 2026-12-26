@@ -10,7 +10,7 @@ cd "$t/ramfs"
 gzip -dc /work/build/test-initrd.gz | cpio -idm --no-absolute-filenames --quiet
 k=$(ls "$t/modules/lib/modules")
 depmod -b "$t/modules" "$k"
-for module in ctr ecb ghash_generic ccm cmac gcm mac80211_hwsim; do
+for module in nf_tables ctr ecb ghash_generic ccm cmac gcm mac80211_hwsim; do
     modprobe -d "$t/modules" -S "$k" --show-depends "$module"
 done | awk '/^insmod / && !seen[$2]++ {print $2}' >"$t/radio"
 sed -i '/^exec \/early-init/d' init

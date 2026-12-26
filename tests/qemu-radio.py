@@ -2,44 +2,23 @@
 """Run the isolated wireless or GPIO test on a 128 MiB Malta guest."""
 
 import os
+import secrets
 import select
 import subprocess
 import time
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from guest_login import login
+
 prompt = b"root@omegapi:~# "
-radio_test = r"""
-set -e
-test -e /sys/devices/virtual/mac80211_hwsim || test -d /sys/module/mac80211_hwsim
-iw dev
-test -e /sys/class/net/wlan1
-ip netns add peer
-iw phy phy1 set netns name peer
-ip netns exec peer ip link set lo up
-ip netns exec peer ip link set wlan1 name wlan0
-umask 077
-# The test-only key is generated in the guest, never sent to the terminal.
-head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n' >/run/radio.key
-omega wifi ap OmegaPI-Sim --channel 6 --password-stdin </run/radio.key
-ip -br addr show ap0
-# Keep the station's service state separate in the disposable guest.
-sed 's,/run/omegapi,/run/omega-peer,g' /usr/local/sbin/omega >/tmp/peer.py
-ip netns exec peer python3 /tmp/peer.py wifi connect OmegaPI-Sim --password-stdin </run/radio.key
-ip netns exec peer ping -c 2 -W 5 192.168.77.1
-ip netns exec peer python3 /tmp/peer.py wifi disconnect
-omega wifi ap-stop
-test ! -d /sys/class/net/ap0
-test ! -f /run/omegapi/hostapd.conf
-test ! -f /run/omega-peer/wpa_supplicant.conf
-echo RADIO-PASS
-"""
 gpio = sys.argv[1:] == ["--gpio"]
 if not gpio and sys.argv[1:]:
     sys.exit("Usage: tests/qemu-radio.py [--gpio]")
 label = "GPIO" if gpio else "RADIO"
 log_path = Path("build/gpio.log" if gpio else "build/radio.log")
-test = Path("tests/gpio-sim.sh").read_text() if gpio else radio_test
+test = Path("tests/gpio-sim.sh").read_text() if gpio else Path("tests/radio-sim.sh").read_text()
 kernel = (
     ["-kernel", "build/test-vmlinux-7.4-malta"]
     if gpio
@@ -75,17 +54,18 @@ buf = bytearray()
 def wait_for(*markers, timeout=300):
     end = time.monotonic() + timeout
     while time.monotonic() < end:
+        for marker in markers:
+            if marker in buf:
+                del buf[:buf.index(marker) + len(marker)]
+                return marker
         if not select.select([p.stdout], [], [], 1)[0]:
             continue
         data = os.read(p.stdout.fileno(), 4096)
         if not data:
             break
-        log.write(data)
+        if logging:
+            log.write(data)
         buf.extend(data)
-        for marker in markers:
-            if marker in buf:
-                buf.clear()
-                return marker
     raise TimeoutError(f"See {log_path}")
 
 
@@ -101,7 +81,11 @@ with (
     ) as p,
 ):
     try:
-        wait_for(prompt)
+        logging = True
+        wait_for(b"OMEGAPI-CHECK-END")
+        logging = False
+        login(wait_for, lambda line: send(line.decode("ascii")))
+        logging = True
         send("stty -echo")
         wait_for(prompt)
         if gpio:
@@ -118,6 +102,39 @@ with (
         send("EOF")
         wait_for(prompt)
         send(f"sh -ex /tmp/rt || echo {label}-FAILED")
+        if not gpio:
+            if wait_for(b"\nSSH-SETUP", b"\nRADIO-FAILED") != b"\nSSH-SETUP":
+                raise RuntimeError("AP setup failed")
+            logging = False
+            new_password = secrets.token_hex(18)
+            wait_for(b"password: ", timeout=60)
+            send("onioneer")
+            wait_for(b"Current password:", timeout=60)
+            send("onioneer")
+            wait_for(b"New password:", timeout=60)
+            send(new_password)
+            wait_for(b"Retype new password:", timeout=60)
+            send(new_password)
+            wait_for(b"\nSSH-LOGIN", timeout=60)
+            wait_for(b"password: ", timeout=60)
+            send(new_password)
+            wait_for(b"\nACCESS-OK", timeout=60)
+            wait_for(b"\nSSH-COMPLETE", timeout=60)
+            logging = True
+            print("Interactive SSH password change and login passed")
+            wait_for(b"\nAP-ROTATE", timeout=90)
+            logging = False
+            wifi_password = secrets.token_hex(16)
+            for question in (b"WPA2 passphrase:", b"Repeat WPA2 passphrase:"):
+                wait_for(question, timeout=45)
+                send(wifi_password)
+            wait_for(b"\nAP-CHANGED", timeout=45)
+            wait_for(b"WPA2 passphrase:", timeout=45)
+            send(wifi_password)
+            if wait_for(b"\nAP-RECONNECTED", b"\nRADIO-FAILED", timeout=165) != b"\nAP-RECONNECTED":
+                raise RuntimeError("New WPA2 passphrase did not reconnect")
+            logging = True
+            print("Changed the WPA2 passphrase and reconnected with DHCP")
         success = f"\n{label}-PASS".encode()
         ok = wait_for(
             success, f"\n{label}-FAILED".encode(), timeout=900 if gpio else 300
@@ -130,7 +147,7 @@ with (
                 "GPIO direction, values, compatibility and read-only Dock ISP checks passed"
             )
         else:
-            print("Two virtual radios, WPA2, DHCP, ping and shutdown passed")
+            print("Default AP, WPA2, DHCP, SSH login over Wi-Fi and shutdown passed")
     finally:
         if p.poll() is None:
             p.terminate()

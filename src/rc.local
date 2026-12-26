@@ -12,20 +12,21 @@ echo OMEGAPI-CHECK-BEGIN >/dev/console
     test ! -f /run/omega-origin || cat /run/omega-origin
     awk '/^Mem(Total|Available):/ {print}' /proc/meminfo
     printf 'Boot time '; cut -d' ' -f1 /proc/uptime
+    echo OMEGAPI-LOGIN
     echo OMEGAPI-CHECK-END
 } >/dev/console 2>&1
-# A saved profile is an explicit opt-in on the separate, writable root.
-# Keep a slow or absent upstream network from blocking the serial login.
-if grep -qx 'Debian ext4 persistent root' /run/omega-origin &&
-    [ ! -e /etc/omegapi-first-login ] &&
-    { [ -f /etc/omegapi/station.json ] || [ -f /etc/omegapi/ap.json ]; }; then
-    (
-        umask 077
-        if /usr/local/sbin/omega wifi restore </dev/null >/dev/null 2>&1; then
-            echo ready
-        else
-            echo failed
-        fi > /run/omega-wifi-start
-    ) </dev/null >/dev/null 2>&1 &
+# Set up login before starting either service. Keep the serial console
+# available even when a saved station is out of range.
+if ! /usr/local/sbin/omega-first-boot; then
+    echo "OmegaPI login setup failed. Network startup disabled." >/dev/console
+    exit 1
 fi
+(
+    umask 077
+    if /usr/local/sbin/omega wifi boot >/run/omega-wifi.log 2>&1; then
+        echo ready
+    else
+        echo failed
+    fi >/run/omega-wifi-start
+) </dev/null >/dev/null 2>&1 &
 exit 0

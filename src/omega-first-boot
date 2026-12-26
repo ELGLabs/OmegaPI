@@ -1,0 +1,23 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Provision the public Onion defaults only on a pristine, locked image.
+set -eu
+umask 077
+# Without a battery-backed RTC the board can boot on 1970-01-01. Shadow
+# reserves day zero for password expiry, even after a successful change.
+floor=$(stat -c %Y /etc/omegapi-release)
+if [ "$(date +%s)" -lt "$floor" ]; then
+    date -u -s "@$floor" >/dev/null
+fi
+flag=/etc/omegapi-first-login
+if [ -f "$flag" ]; then
+    if awk -F: '$1=="root" && $2=="*"{ok=1} END{exit !ok}' /etc/shadow; then
+        printf '%s\n' 'root:onioneer' | chpasswd
+    fi
+    # Also finish expiry after a power loss between the two operations.
+    # Never replace an existing credential.
+    passwd -e root >/dev/null
+    sync
+    rm -f "$flag"
+    sync
+fi

@@ -108,6 +108,24 @@ class BootTests(unittest.TestCase):
         self.assertEqual(s.sent, [b"help loadb\r", b"bootm 82000000\r"])
         self.assertEqual(s.buf, b"omegapi login: ")
 
+    @patch("ram_uart.receive")
+    def test_ram_with_login_releases_the_prompt(self, receive):
+        s = Serial(
+            b"Unknown command 'loadb'\r\nOmega2 # "
+            b"Starting kernel ...\r\nLinux version 7.4.0-omegapi\r\n"
+            b"Debian release 12.15\r\nArchitecture mipsel\r\n"
+            b"PID 1 executable /usr/sbin/init\r\n"
+            b"Carrier /dev/mmcblk0p1 ext4 ro,noload\r\n"
+            b"Debian squashfs tmpfs upper\r\nOMEGAPI-LOGIN\r\nOMEGAPI-CHECK-END\r\n"
+            b"omegapi login: "
+        )
+        log = []
+        boot.ram(s, log.append, io.StringIO(), b"abcd")
+        receive.assert_called_once()
+        self.assertIn("DEBIAN-BOOT-OK", log)
+        self.assertEqual(s.sent, [b"help loadb\r", b"bootm 82000000\r"])
+        self.assertEqual(s.buf, b"omegapi login: ")
+
     def test_unexpected_cli(self):
         s = Serial(b"help loadb\r\nUnknown command\r\nOmega2 # ")
         with self.assertRaises(RuntimeError):

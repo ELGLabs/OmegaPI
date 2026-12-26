@@ -45,7 +45,7 @@ if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
         kernel=$(cat dist/images/KERNEL_REVISION)
         echo "Linux source [ELGLabs/linux@$kernel](https://github.com/ELGLabs/linux/commit/$kernel)"
         echo
-        echo 'The 128 MiB MIPS Malta guest booted the new root filesystem and verified SysV init as PID 1. Two simulated wireless radios passed WPA2 association, DHCP, ICMP and teardown. A separate ext4 root retained a file across reboots. A mismatched UUID selected the RAM overlay and left the disk unchanged.'
+        echo 'The MIPS guest booted Debian with SysV init. Two virtual radios passed WPA2, DHCP, SSH password rotation, key login, AP password change and reconnection. A writable root retained its password and SSH host key. A mismatched UUID left the disk unchanged.'
         echo
         echo 'Download the images and matching sources from the artifacts section of this run.'
         echo 'Use the SquashFS and uImage from this same build. This is a RAM-boot image for the 128 MiB board.'

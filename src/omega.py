@@ -20,6 +20,9 @@ from pathlib import Path
 RUN = Path("/run/omegapi")
 ORIGIN = Path("/run/omega-origin")
 PROFILES = Path("/etc/omegapi")
+WLAN = Path("/sys/class/net/wlan0")
+SSH_START = Path("/usr/local/sbin/omega-ssh")
+AP_ADDRESS = "192.168.3.1"
 ROLES = ("station", "ap")
 GPIO = Path("/sys/class/gpio")
 PWM = Path("/sys/class/pwm")
@@ -296,6 +299,13 @@ def check_ssid(ssid):
         )
 
 
+def wpa_key(ssid, value):
+    check_ssid(ssid)
+    if not re.fullmatch(r"[ -~]{8,63}", value):
+        raise ValueError("A WPA2 passphrase must have 8..63 printable ASCII characters")
+    return hashlib.pbkdf2_hmac("sha1", value.encode(), ssid.encode(), 4096, 32).hex()
+
+
 def password_key(ssid, from_stdin):
     check_ssid(ssid)
     if from_stdin and sys.stdin.isatty():
@@ -305,9 +315,35 @@ def password_key(ssid, from_stdin):
         if from_stdin
         else getpass.getpass("WPA2 passphrase: ")
     )
-    if not re.fullmatch(r"[ -~]{8,63}", value):
-        raise ValueError("A WPA2 passphrase must have 8..63 printable ASCII characters")
-    return hashlib.pbkdf2_hmac("sha1", value.encode(), ssid.encode(), 4096, 32).hex()
+    return wpa_key(ssid, value)
+
+
+def default_ssid():
+    mac = read(WLAN / "address")
+    if not re.fullmatch(r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", mac):
+        raise ValueError("Invalid wlan0 MAC address")
+    return "Omega-" + mac.replace(":", "")[-4:].upper()
+
+
+def boot_wifi():
+    """Install the default AP once. Respect a later forget."""
+    wait_for(lambda: (WLAN / "address").exists(), "No wlan0", 20)
+    if "Debian ext4 persistent root" in read(ORIGIN).splitlines():
+        check_storage(create=True)
+        # Record that the default was installed independently of the AP
+        # file. Removing a saved AP must not bring the public key back.
+        done = PROFILES / "initialized"
+        if not done.exists():
+            if not any(profile_path(role).exists() for role in ROLES):
+                name = default_ssid()
+                save_profile(
+                    "ap", argparse.Namespace(ssid=name, channel=6), wpa_key(name, "12345678")
+                )
+            done.touch(mode=0o600)
+        saved_wifi(argparse.Namespace(mode="restore"))
+    else:
+        name = default_ssid()
+        start_ap(argparse.Namespace(ssid=name, channel=6), wpa_key(name, "12345678"))
 
 
 def config(name, data):
@@ -472,6 +508,7 @@ def connected_channel():
 def down_ap():
     if not (RUN / "ap").exists():
         return
+    stop("sshd")
     stop("dnsmasq")
     stop("hostapd")
     interface = Path("/sys/class/net/ap0")
@@ -483,6 +520,54 @@ def down_ap():
                 raise
         wait_for(lambda: not interface.exists(), "ap0 is still present")
     (RUN / "ap").unlink()
+    (RUN / "ap-ssid").unlink(missing_ok=True)
+
+
+def ap_passwd():
+    """Change the live AP passphrase without typing a credential into a shell."""
+    if not daemon_pid("hostapd") or not (RUN / "ap").is_file():
+        raise RuntimeError("No active OmegaPI access point")
+    name = (RUN / "ap-ssid").read_text().rstrip("\n")
+    conf = (RUN / "hostapd.conf").read_text()
+    channel = re.search(r"^channel=(\d+)$", conf, re.MULTILINE)
+    if not channel or f"ssid2={name.encode().hex()}" not in conf.splitlines():
+        raise RuntimeError("The active Wi-Fi configuration changed")
+    key = password_key(name, False)
+    if key != wpa_key(name, getpass.getpass("Repeat WPA2 passphrase: ")):
+        raise ValueError("Passphrases do not match")
+    updated, count = re.subn(
+        r"^wpa_psk=[0-9a-f]{64}$", f"wpa_psk={key}", conf, flags=re.MULTILINE
+    )
+    if count != 1:
+        raise RuntimeError("Invalid hostapd configuration")
+    persistent = "Debian ext4 persistent root" in read(ORIGIN).splitlines()
+    if persistent:
+        check_storage(create=True)
+    else:
+        print("This RAM session will forget your Wi-Fi changes at reboot.")
+    print(f"Reconnect to {name} with the new passphrase.", flush=True)
+    # Restart the authenticator to replace all cached WPA state. The same
+    # ap0, DHCP and SSH listeners stay in place across reassociation.
+    def restart(data):
+        stop("hostapd")
+        path = config("hostapd.conf", data)
+        run("hostapd", "-B", "-P", str(RUN / "hostapd.pid"), path, **QUIET)
+        wait_for(lambda: daemon_pid("hostapd"), "AP restart failed", 8)
+        run("ip", "addr", "replace", AP_ADDRESS + "/24", "dev", "ap0")
+
+    # The operator may be changing the passphrase from an SSH terminal.
+    previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    try:
+        try:
+            restart(updated)
+            if persistent:
+                args = argparse.Namespace(ssid=name, channel=int(channel[1]))
+                save_profile("ap", args, key)
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            restart(conf)
+            raise
+    finally:
+        signal.signal(signal.SIGHUP, previous)
 
 
 def down_client():
@@ -523,7 +608,7 @@ ap_isolate=1
 """,
         )
         run("hostapd", "-B", "-P", str(RUN / "hostapd.pid"), conf)
-        run("ip", "addr", "add", "192.168.77.1/24", "dev", "ap0")
+        run("ip", "addr", "add", AP_ADDRESS + "/24", "dev", "ap0")
         run(
             "dnsmasq",
             "--conf-file=/dev/null",
@@ -531,19 +616,23 @@ ap_isolate=1
             "--interface=ap0",
             "--bind-interfaces",
             "--except-interface=lo",
-            "--dhcp-range=192.168.77.20,192.168.77.90,255.255.255.0,1h",
+            "--dhcp-range=192.168.3.100,192.168.3.150,255.255.255.0,1h",
             "--dhcp-option=3",
             "--dhcp-option=6",
             "--dhcp-leasefile=/run/omegapi/leases",
             "--pid-file=/run/omegapi/dnsmasq.pid",
         )
         wait_for(lambda: daemon_pid("dnsmasq") and daemon_pid("hostapd"), "AP failed")
-        print(
-            f"WPA2 access point ready on channel {channel}, 192.168.77.1/24, DHCP, local only"
-        )
+        config("ap-ssid", args.ssid + "\n")
+        print(f"WPA2 AP {args.ssid} on channel {channel}, {AP_ADDRESS}/24, DHCP, local only")
     except BaseException:
         down_ap()
         raise
+    # Preserve local Wi-Fi if key generation or sshd fails.
+    if SSH_START.exists():
+        run(str(SSH_START))
+        wait_for(lambda: daemon_pid("sshd"), "SSH failed", 8)
+        print(f"SSH ready: ssh root@{AP_ADDRESS}")
 
 
 def start_client(args, key):
@@ -600,12 +689,19 @@ network={{
 
 
 def wifi(args):
+    if args.mode == "passwd":
+        ap_passwd()
+        return
+    if args.mode == "boot":
+        boot_wifi()
+        return
     if args.mode in ("profiles", "restore", "forget"):
         saved_wifi(args)
         return
     if args.mode == "status":
         run("iw", "dev")
         run("iw", "dev", "wlan0", "link")
+        print(f"SSH: ssh root@{AP_ADDRESS}" if daemon_pid("sshd") else "SSH: stopped")
         return
     if args.mode == "ap-stop":
         down_ap()
@@ -707,7 +803,7 @@ def parser():
             item.add_argument("--channel", type=int, choices=range(1, 12), default=6)
         else:
             item.add_argument("--no-dhcp", action="store_true")
-    for mode in ("status", "ap-stop", "disconnect", "profiles", "restore"):
+    for mode in ("status", "ap-stop", "disconnect", "profiles", "restore", "boot", "passwd"):
         radio.add_parser(mode)
     radio.add_parser("forget").add_argument("role", choices=(*ROLES, "all"))
     return root

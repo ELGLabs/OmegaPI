@@ -27,6 +27,12 @@ sed -i -E '/^[1-6]:/s/^/#/' etc/inittab
 echo 'T0:2345:respawn:/sbin/agetty -L --noclear --skip-login --login-program /usr/local/sbin/omega-console 115200 ttyS0 vt100' >> etc/inittab
 install -m755 /work/src/console usr/local/sbin/omega-console
 install -m755 /work/src/rc.local etc/rc.local
+install -m755 /work/src/omega-first-boot /work/src/omega-ssh usr/local/sbin/
+install -m644 /work/src/sshd_config etc/ssh/sshd_config
+# The Debian postinst ran inside the disposable bootstrap VM. Never ship
+# keys or random state from that machine, including its public host keys.
+rm -f etc/ssh/ssh_host_* var/lib/urandom/random-seed var/lib/systemd/random-seed
+touch etc/omegapi-first-login
 compgen -G 'etc/rc2.d/S*rc.local' >/dev/null
 install -m755 /work/src/omega-selftest usr/local/sbin/omega-selftest
 site=usr/lib/python3/dist-packages
@@ -46,9 +52,8 @@ for file in regulatory.db regulatory.db.p7s; do
     cp "usr/lib/firmware/$file-upstream" "/work/build/firmware/$file"
     ln -sfn "/lib/firmware/$file-upstream" "etc/alternatives/$file"
 done
-# Network services are explicitly started with omega. Prevent SysV startup
-# of daemons which could bind network ports before the operator requests it.
-for script in etc/rc[2345].d/S*hostapd etc/rc[2345].d/S*dnsmasq; do
+# Start the daemons together, after provisioning and assigning ap0.
+for script in etc/rc[2345].d/S*hostapd etc/rc[2345].d/S*dnsmasq etc/rc[2345].d/S*ssh; do
     if [[ -L "$script" ]]; then unlink "$script"; fi
 done
 # A udev persistent interface rule is unnecessary with this built-in DT.
@@ -61,8 +66,11 @@ test -e usr/sbin/hostapd
 test -e usr/bin/gpioinfo
 printf 'Debian 12 mipsel for Onion Omega2S series\n' >etc/omegapi-release
 : >etc/machine-id
-# Keep the original root account locked. This image is console-only.
-awk -F: '$1=="root" && $2~/^[!*]/{ok=1} END{exit !ok}' etc/shadow
+# A fresh board provisions its own password hash and host key at boot.
+test -x usr/sbin/sshd
+test -x usr/bin/ssh-keygen
+if compgen -G 'etc/ssh/ssh_host_*' >/dev/null; then exit 1; fi
+awk -F: '$1=="root" && $2=="*"{ok=1} END{exit !ok}' etc/shadow
 touch -r etc/debian_version etc/omegapi-release
 dpkg-query --admindir="$root/var/lib/dpkg" -W -f='${binary:Package}\t${Version}\t${db:Status-Status}\n' >/work/out/packages.tsv
 dpkg-query --admindir="$root/var/lib/dpkg" -W -f='${source:Package}\t${source:Version}\n' | LC_ALL=C sort -u >/work/out/source-packages.tsv

@@ -23,11 +23,14 @@ class Profiles(unittest.TestCase):
             ("ORIGIN", tmp / "boot"),
             ("PROFILES", tmp / "etc"),
             ("RUN", tmp / "run"),
+            ("WLAN", tmp / "wlan0"),
         ]:
             ctx = patch.object(omega, name, path)
             ctx.start()
             self.addCleanup(ctx.stop)
         omega.ORIGIN.write_text("Carrier\nDebian ext4 persistent root\n")
+        omega.WLAN.mkdir()
+        (omega.WLAN / "address").write_text("02:00:00:00:7a:cd\n")
         self.args = argparse.Namespace(ssid="Sample", channel=9, no_dhcp=True)
         self.key = "a" * 64
         self.output = io.StringIO()
@@ -37,6 +40,76 @@ class Profiles(unittest.TestCase):
 
     def command(self, *args):
         omega.wifi(omega.arguments("omega", ["wifi", *args]))
+
+    def test_fresh_persistent_ap_and_explicit_forget(self):
+        with patch.object(omega, "start_ap") as start, patch.object(omega, "wait_for"):
+            self.command("boot")
+            profile, key = start.call_args.args
+            self.assertEqual((profile.ssid, profile.channel), ("Omega-7ACD", 6))
+            self.assertEqual(key, omega.wpa_key("Omega-7ACD", "12345678"))
+            self.assertEqual(omega.load_profile("ap"), (profile, key))
+            self.assertNotIn("12345678", omega.profile_path("ap").read_text())
+            self.command("forget", "ap")
+            self.command("boot")
+            self.assertEqual(start.call_count, 1)
+            self.assertFalse(omega.profile_path("ap").exists())
+
+    def test_preserve_existing_ap_and_station_only(self):
+        with patch.object(omega, "start_ap") as ap, patch.object(
+            omega, "start_client"
+        ) as station, patch.object(omega, "wait_for"):
+            omega.save_profile("station", self.args, self.key)
+            self.command("boot")
+            station.assert_called_once()
+            ap.assert_not_called()
+            omega.save_profile("ap", self.args, self.key)
+            self.command("boot")
+            self.assertEqual(ap.call_args.args[0].ssid, "Sample")
+            self.assertEqual(ap.call_args.args[1], self.key)
+
+    def test_ram_ap_leaves_no_profile(self):
+        omega.ORIGIN.write_text("tmpfs upper")
+        with patch.object(omega, "start_ap") as ap:
+            self.command("boot")
+            self.assertEqual(ap.call_args.args[0].ssid, "Omega-7ACD")
+            self.assertFalse(omega.PROFILES.exists())
+            (omega.WLAN / "address").write_text("not-a-mac\n")
+            with self.assertRaisesRegex(ValueError, "MAC"):
+                self.command("boot")
+            ap.assert_called_once()
+
+    def test_change_ap_password_keeps_name_and_hides_key(self):
+        omega.RUN.mkdir(mode=0o700)
+        (omega.RUN / "ap").touch()
+        (omega.RUN / "ap-ssid").write_text("Sample\n")
+        text = f"ssid2=53616d706c65\nchannel=9\nwpa_psk={self.key}\n"
+        file = omega.RUN / "hostapd.conf"
+        file.write_text(text)
+        with patch.object(omega, "daemon_pid", return_value=100), patch.object(
+            omega, "stop"
+        ), patch.object(omega, "run") as run, patch.object(
+            omega.getpass, "getpass"
+        ) as ask:
+            ask.side_effect = ["fresh-network", "mismatched"]
+            with self.assertRaisesRegex(ValueError, "do not match"):
+                self.command("passwd")
+            run.assert_not_called()
+            self.assertEqual(file.read_text(), text)
+            ask.side_effect = ["fresh-network"] * 2
+            self.command("passwd")
+            new_key = omega.wpa_key("Sample", "fresh-network")
+            self.assertEqual(file.read_text(), text.replace(self.key, new_key))
+            self.assertEqual(omega.load_profile("ap")[1], new_key)
+            self.assertEqual(omega.load_profile("ap")[0].channel, 9)
+            self.assertNotIn("fresh-network", self.output.getvalue())
+            self.assertNotIn(new_key, self.output.getvalue())
+            self.assertNotIn(new_key, str(run.call_args_list))
+            ask.side_effect = ["another-value"] * 2
+            run.side_effect = [RuntimeError("restart failed"), None, None]
+            with self.assertRaisesRegex(RuntimeError, "restart failed"):
+                self.command("passwd")
+            self.assertEqual(omega.load_profile("ap")[1], new_key)
+            self.assertEqual(file.read_text(), text.replace(self.key, new_key))
 
     def test_temporary_and_unsuccessful_sessions_write_nothing(self):
         with patch.object(omega, "password_key", return_value=self.key) as pw:

@@ -62,7 +62,12 @@ python3 scripts/uboot_bundle.py assets/OmegaPI-uboot.zip images cards
     done
 )
 docs_ref=$tag
-if [[ "$tag" == v0.1.0 ]]; then docs_ref=main; fi
+if [[ "$tag" == v0.1.0 ]]; then
+    docs_ref=6ce9df888d70a7e63307b6135aab84339b777051
+    login='Use the UART0 console at 115200 8N1. Persistent prompts for a password. RAM opens a temporary root shell.'
+else
+    login='Join **Omega-XXXX** with **12345678**. Run **ssh root@192.168.3.1** and enter **onioneer**. At the current password prompt, enter **onioneer** again and choose a new root password. Reconnect and run **omega wifi passwd**. The defaults are public. Change both immediately. RAM resets them on every boot.'
+fi
 guide="https://github.com/$GH_REPO/blob/$docs_ref/docs/install.md"
 download="https://github.com/$GH_REPO/releases/download/$tag"
 cat >release-notes.md <<EOF
@@ -72,7 +77,7 @@ Debian 12 Bookworm with Linux 7.4 for the **Omega2+ and Omega2S+** (128 MiB RAM,
 
 1. [Write the card]($guide#prepare-the-card). Use [Persistent]($download/$prefix-persistent.img.zip) to save your files or [RAM]($download/$prefix-ram.img.zip) for a temporary session. Writing the image **erases the card**.
 2. [Try Debian over UART]($guide#try-debian-over-uart). Download the [boot kit]($download/$prefix-boot-kit.zip) and [U-Boot ZIP]($download/$prefix-uboot.zip). This test leaves the installed bootloader alone.
-3. [Log in]($guide#first-boot) over UART0 at 115200 8N1. Persistent asks for a root password on first boot. RAM opens a local root shell without a password.
+3. [Log in]($guide#first-boot). $login
 
 **Want Debian to start automatically?** Follow the [illustrated Web Recovery steps]($guide#install-u-boot-with-web-recovery) after testing the card. Flashing U-Boot is experimental. It requires wired Ethernet and can disable recovery if interrupted.
 

@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# Invoked under the omega Wi-Fi lock, once ap0 has its local IP.
+set -eu
+umask 077
+key=/etc/ssh/ssh_host_ed25519_key
+test ! -e /etc/omegapi-first-login
+install -d -m 0755 /run/sshd
+if [ ! -e "$key" ]; then
+    tmp=$(mktemp -d /etc/ssh/.omega-key.XXXXXX)
+    trap 'rm -rf "$tmp"' EXIT
+    ssh-keygen -q -t ed25519 -N '' -f "$tmp/key"
+    mv "$tmp/key.pub" "$key.pub"
+    mv "$tmp/key" "$key"
+fi
+/usr/sbin/sshd -t
+# Linux can accept locally addressed packets through another interface.
+# Restrict the listener to clients arriving over the AP, even on overlapping LANs.
+nft -f - <<'RULES'
+add table ip omegapi_ssh
+flush table ip omegapi_ssh
+add chain ip omegapi_ssh input { type filter hook input priority -5; policy accept; }
+add rule ip omegapi_ssh input ip daddr 192.168.3.1 tcp dport 22 iifname != "ap0" drop
+RULES
+/usr/sbin/sshd

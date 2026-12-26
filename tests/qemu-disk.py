@@ -13,7 +13,14 @@ import tempfile
 import time
 import uuid
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from guest_login import login
+
 BUILD = Path("build")
+NEW_LOGIN = bool(any(
+    row.startswith(("openssh-server:", "openssh-server\t"))
+    for row in Path("out/packages.tsv").read_text().splitlines()
+))
 IMAGE_ID = Path("out/rootfs.sha256").read_text().split()[0][:16]
 NAME = "debian12-" + IMAGE_ID + ".sqfs"
 DIR = BUILD / ("disk-" + IMAGE_ID + "-USB")
@@ -117,6 +124,25 @@ def boot(card, writable, attempt, key, *, whole_card=False):
             send(b"(" + command + b") && echo CHECK-'OK' || echo CHECK-'FAILED'")
             expect(b"CHECK-OK\r")
 
+        def sign_in():
+            first = attempt in ("initial", "sd-initial", "sd-ram", "mismatch")
+            if NEW_LOGIN:
+                login(expect, send, first=first, password=key)
+                check(b"test ! -f /etc/omegapi-first-login")
+                return
+            # Historical cards have a different ttyS0 setup.
+            if attempt not in ("sd-ram", "mismatch"):
+                if first:
+                    expect(b"New password: ")
+                    send(key)
+                    expect(b"Retype new password: ")
+                    send(key)
+                expect(b"omegapi login: ")
+                send(b"root")
+                expect(b"Password: ")
+                send(key)
+            expect(b"root@omegapi:~# ")
+
         try:
             if attempt == "sd-ram":
                 expect(b"OMEGAPI-IMAGE CRC and length OK")
@@ -124,12 +150,12 @@ def boot(card, writable, attempt, key, *, whole_card=False):
                 expect(b"PID 1 executable /usr/sbin/init")
                 expect(b"Root filesystem overlay")
                 expect(b"Carrier /dev/sda1 ext4 ro,noload")
-                expect(b"root@omegapi:~# ")
+                sign_in()
                 check(b"grep -q ' / overlay ' /proc/mounts")
             elif attempt == "mismatch":
                 expect(b"OMEGAPI-DISK No matching ext4 UUID")
                 expect(b"Root filesystem overlay")
-                expect(b"root@omegapi:~# ")
+                sign_in()
                 check(
                     b"! omega wifi ap OmegaPI-Sim --save --password-stdin </dev/null && test ! -e /etc/omegapi/ap.json"
                 )
@@ -141,24 +167,19 @@ def boot(card, writable, attempt, key, *, whole_card=False):
                 if whole_card:
                     expect(b"Carrier /dev/sda1 ext4 ro,noload")
                 expect(b"Debian ext4 persistent root")
-                if attempt in ("initial", "sd-initial"):
-                    expect(b"New password: ")
-                    send(key)
-                    expect(b"Retype new password: ")
-                    send(key)
-                expect(b"omegapi login: ")
-                send(b"root")
-                expect(b"Password: ")
-                send(key)
-                expect(b"root@omegapi:~# ")
+                sign_in()
                 if attempt == "sd-initial":
                     check(b"echo persisted >/root/card-check && sync")
                 elif attempt == "sd-repeat":
                     check(b"grep -qx persisted /root/card-check && test ! -e /etc/omegapi-first-login")
                 elif attempt == "initial":
+                    check(b"echo persisted >/root/lab-check")
                     check(
-                        b"echo persisted >/root/lab-check && test ! -e /run/omega-wifi-start"
+                        b"for n in $(seq 1 60); do test -s /run/omega-wifi-start && break; sleep 1; done; "
+                        b"grep -qx ready /run/omega-wifi-start"
                     )
+                    check(b"iw dev ap0 info | grep -q 'ssid Omega-' && test -s /run/omegapi/sshd.pid")
+                    check(b"sha256sum /etc/ssh/ssh_host_ed25519_key.pub >/root/host-check && omega wifi ap-stop")
                     # Random, guest-only passphrase. Only a derived key may persist.
                     check(
                         b"umask 077 && head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \\n' >/run/radio.key"
@@ -175,8 +196,9 @@ def boot(card, writable, attempt, key, *, whole_card=False):
                         b"grep -qx persisted /root/lab-check && test ! -e /etc/omegapi-first-login"
                     )
                     check(
-                        b"for n in $(seq 1 35); do test -s /run/omega-wifi-start && break; sleep 1; done; grep -qx ready /run/omega-wifi-start"
+                        b"for n in $(seq 1 60); do test -s /run/omega-wifi-start && break; sleep 1; done; grep -qx ready /run/omega-wifi-start"
                     )
+                    check(b"sha256sum -c /root/host-check && test -s /run/omegapi/sshd.pid")
                     check(
                         b"iw dev ap0 info | grep -q 'channel 9 ' && omega wifi profiles | grep -qx 'ap saved'"
                     )
@@ -184,7 +206,8 @@ def boot(card, writable, attempt, key, *, whole_card=False):
                         b"omega wifi forget all && test ! -e /etc/omegapi/ap.json && omega wifi disconnect"
                     )
                     check(
-                        b"test ! -e /sys/class/net/ap0 && test ! -e /run/omegapi/hostapd.conf"
+                        b"omega wifi boot && test ! -e /sys/class/net/ap0 && "
+                        b"test ! -e /run/omegapi/hostapd.conf && test ! -e /run/omegapi/sshd.pid"
                     )
                     print("Saved WPA2 AP restored on boot and removed on request")
             send(b"/sbin/reboot")

@@ -6,7 +6,7 @@ Use this page to keep an existing OpenWrt card, transfer files over UART or diag
 
 ## Check the bootloader pairing
 
-Use the card from the same release as your OmegaPI bootloader. If you built your own, compare all three values in `monitor-pair.h`. A separate Actions build can produce a different kernel even at the same Git revision.
+Use the card from the same release as your OmegaPI bootloader. If you built your own, compare all three values in `monitor-pair.h`. For v0.3.0, use [the released values](https://github.com/ELGLabs/OmegaPI/releases/download/v0.3.0/monitor-pair.h). A separate Actions build can produce a different kernel even at the same Git revision.
 
 | Release | Boot set | Kernel bytes | Kernel CRC32 |
 | --- | --- | ---: | --- |
@@ -106,11 +106,11 @@ The host supplies the expected ID to the RAM probe. This paired probe can read a
 
 ## Optional writable Debian installation
 
-Use the [separate partition guide](persistent-root.md) before powering on. A matched installation stops at the local setup or login prompt. The serial helper releases the console after confirming PID 1. It does not send or save the password. The checks below describe the default RAM overlay.
+Use the [separate partition guide](persistent-root.md) before powering on. The serial helper releases the console after confirming PID 1. Follow [first login](install.md#first-boot) on UART or Wi-Fi.
 
 ## Confirm a native boot
 
-Check `cat /run/omega-origin` first. A writable installation reports `Debian ext4 persistent root` and uses the ext4 partition directly. If you see `tmpfs upper`, changes live in RAM and disappear on reboot. The first RAM session grants root access over UART without a password. Keep the console private. Wi-Fi and Ethernet start unconfigured, with no SSH server or open access point.
+Check `cat /run/omega-origin` first. A writable installation reports `Debian ext4 persistent root`. With `tmpfs upper`, changes disappear at reboot. From v0.3.0 onward, both modes start a WPA2 access point and SSH. The RAM image resets both passwords and its SSH host key every boot.
 
 ```sh
 uname -r
@@ -130,4 +130,4 @@ Expect `7.4.0-omegapi`, a 12.x release, `mipsel` and `/usr/sbin/init`. In RAM mo
 - U-Boot has a `bootm` command but can report `Unknown command 'loadb'`. For that monitor, the helper uses a 768-byte RAM receiver, checks the addresses and CRC32 of the receiver and kernel, then boots from RAM. Other U-Boot versions may support Kermit. Do not use flash recovery to load this image.
 - A failed transmission can leave the device waiting at the U-Boot prompt. After the helper stops, confirm the prompt and retry with `ram_boot prompt`. Do not type into an active transfer.
 - If the SD image is missing or fails validation, the initramfs requests the matching SquashFS over UART and holds it in RAM. This consumes additional memory and takes longer. The system may request a reboot if recovery fails.
-- Read access was verified on one SDHC card. This trial keeps all Debian writes in RAM. Network interfaces start unconfigured. See the [hardware guide](peripherals.md) for interface names and tests.
+- Read access was verified on one SDHC card. See the [Wi-Fi and Ethernet guide](peripherals.md#wi-fi-and-ethernet) for interface names and tests.

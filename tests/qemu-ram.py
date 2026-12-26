@@ -11,6 +11,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "scripts"))
 from uart_root import send_root
+from guest_login import login
 
 
 class Sim:
@@ -87,11 +88,16 @@ try:
             break
         if b"OMEGAPI-ERROR" in line:
             raise RuntimeError(line[-180:])
-    ready = link.read_to(rb"root@omegapi:[^\r\n]*# ", 95)
+    ready = link.read_to(rb"OMEGAPI-CHECK-END", 130)
     print(ready[-1500:].decode(errors="replace"), flush=True)
     assert (
         b"Carrier UART tmpfs" in ready and b"PID 1 executable /usr/sbin/init" in ready
     )
+    if b"OMEGAPI-LOGIN" in ready:
+        login(lambda marker: link.read_to(re.escape(marker), 100),
+              lambda line: link.send(line + b"\r"))
+    else:
+        link.read_to(rb"root@omegapi:[^\r\n]*# ", 95)
     link.send(
         b"cat /etc/debian_version; uname -r; readlink /proc/1/exe; cat /sys/block/loop0/ro; /sbin/reboot\r"
     )

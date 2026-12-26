@@ -23,12 +23,18 @@ root=$(mktemp -d)
 trap 'rm -r -- "$root"' EXIT
 tar --numeric-owner --xattrs --acls -C "$root" -xpf out/debian12-mipsel.tar.xz
 test -x "$root/usr/sbin/init"
-grep -q 'omegapi-first-login' "$root/usr/local/sbin/omega-console"
-for file in omegapi-root omegapi-first-login; do
-    [[ ! -e "$root/etc/$file" && ! -L "$root/etc/$file" ]]
-done
+[[ ! -e "$root/etc/omegapi-root" && ! -L "$root/etc/omegapi-root" ]]
+if [[ -x "$root/usr/local/sbin/omega-first-boot" ]]; then
+    test -f "$root/etc/omegapi-first-login"
+    test -x "$root/usr/sbin/sshd"
+    if compgen -G "$root/etc/ssh/ssh_host_*" >/dev/null; then exit 1; fi
+else
+    # The archived v0.1.0 and v0.2.0 kits set a password on UART only.
+    grep -q 'omegapi-first-login' "$root/usr/local/sbin/omega-console"
+    [[ ! -e "$root/etc/omegapi-first-login" && ! -L "$root/etc/omegapi-first-login" ]]
+    touch "$root/etc/omegapi-first-login"
+fi
 printf 'OmegaPI-Root-v1 %s\n' "$name" >"$root/etc/omegapi-root"
-touch "$root/etc/omegapi-first-login"
 # Re-mount the real root read-only on shutdown. No automatic fsck in the
 # initramfs, and the carrier is never remounted here.
 printf 'UUID=%s / ext4 defaults,noatime,errors=remount-ro 0 0\n' "$uuid" >"$root/etc/fstab"

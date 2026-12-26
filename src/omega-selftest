@@ -3,7 +3,7 @@
 # Exercise the target userspace even on a Malta guest with no Omega hardware.
 set -eu
 for program in iw ip rfkill i2cdetect gpioinfo avrdude dnsmasq dhclient \
-    gpioctl fast-gpio omega2-ctrl arduino-dock fuser wpa_supplicant hostapd nft lsusb ethtool picocom python3; do
+    gpioctl fast-gpio omega2-ctrl arduino-dock fuser wpa_supplicant hostapd nft lsusb ethtool picocom python3 sshd ssh-keygen; do
     command -v "$program" >/dev/null
 done
 python3 -B -c 'import gpiod, serial, smbus, spidev; assert gpiod.Chip.OPEN_BY_LABEL and gpiod.Line.DIRECTION_OUTPUT'

@@ -1,6 +1,6 @@
 # Omega2 hardware on Debian 12
 
-This profile targets the MT7688, 128 MiB RAM and an **Onion Arduino Dock 2 with an ATmega328P**. The tools use the Linux GPIO, SPI, I²C, PWM, LED, input, serial, Ethernet and wireless drivers. They require a root console. No network credentials are built into the image.
+This profile targets the MT7688, 128 MiB RAM and an **Onion Arduino Dock 2 with an ATmega328P**. The tools use the Linux GPIO, SPI, I²C, PWM, LED, input, serial, Ethernet and wireless drivers. They require a root console. On v0.3.0 and later, [replace both public passwords](install.md#first-boot) before use.
 
 ## First checks
 
@@ -28,7 +28,7 @@ lsusb -t
 | I²C | `/dev/i2c-0` | GPIO4/5 at 100 kHz. Shared with the Dock. |
 | SPI | `/dev/spidev0.1` | CS1 on GPIO6, clock and data on 7–9. Half duplex. CS0 belongs to NOR. |
 | Dock ISP | `avrdude` with `omegadock` | SCK 15, MOSI 16, MISO 17, inverted reset 19 |
-| Wi-Fi | `wlan0` and optional `ap0` | MT7628 WMAC with mt76 and per-board calibration |
+| Wi-Fi | `wlan0` and `ap0` | MT7628 WMAC with mt76 and per-board calibration |
 | Ethernet | `lan0` and CPU link `eth0` | Only port 0. EPHY1–4 share the SD pads. |
 | Storage | `/dev/mmcblk0p1` | Read-only Debian carrier. The kernel uses the SDXC pin group. |
 | USB host | EHCI/OHCI | Mass storage, USB serial, HID, UVC and USB audio drivers are built in. |
@@ -149,17 +149,25 @@ For intentional ISP programming, see `omega arduino flash --help`. A write requi
 
 ## Wi-Fi and Ethernet
 
+OmegaPI follows Onion's [AP naming and addressing](https://documentation.onioniot.com/omega2-docs/networking/wifi/), [initial Wi-Fi passphrase](https://docs.onion.io/omega2-docs/first-time-setup-command-line.html) and [SSH login](https://documentation.onioniot.com/omega2-docs/quickstart/connecting-with-ssh/). See [first boot](install.md#first-boot) for the exact prompts.
+
+- Join `Omega-XXXX` on 2.4 GHz. The suffix is the last four hexadecimal digits of `wlan0`’s MAC in uppercase.
+- `ap0` uses WPA2-PSK/CCMP on channel 6 by default. Clients are isolated. DHCP leases `192.168.3.100` through `192.168.3.150`. Internet sharing is off.
+- SSH accepts `root` on `192.168.3.1:22` via `ap0` only. A separate nftables rule rejects access to this socket through any other interface. SSH forwarding is disabled.
+- Run `omega wifi passwd` and enter a new 8–63 character printable ASCII passphrase twice. Reconnect after the AP restarts. Persistent saves it automatically. To change your Debian password later, run `passwd`.
+
+### Connect the Omega to a router
+
+Use **UART0** for these commands. Stopping the AP also stops its SSH listener. Pick an upstream network outside `192.168.3.0/24`.
+
 ```sh
 omega wifi status
+omega wifi ap-stop
 omega wifi connect "My WiFi"
 omega wifi ap "OmegaPI lab" --channel 6
-omega wifi ap-stop
-omega wifi disconnect
 ```
 
-Both Wi-Fi commands ask for a WPA2 passphrase on a hidden prompt. Use `--password-stdin` with a protected pipe for noninteractive use. The helper accepts ASCII network names with letters, digits, underscores, dots, spaces and hyphens. Runtime configuration files have restricted permissions under `/run/omegapi`. Do not put passwords on command lines or in a public build.
-
-The station requests IPv4 using DHCP unless given `--no-dhcp`. The access point uses WPA2-PSK/CCMP, isolates stations and runs DHCP on `ap0` at `192.168.77.1/24`. It is local only, with no automatic forwarding or Internet sharing. Pick a nonoverlapping subnet for the upstream network. To use both roles, associate the station first. The AP follows its channel when possible. The radio supports only one active channel. Check local radio rules and `iw reg get` before transmitting. Never override the region to gain access to prohibited channels.
+The last two commands ask for hidden passphrases. The station uses DHCP unless given `--no-dhcp`. Start it first so the AP can follow the router’s channel. The radio operates on one channel at a time. Check local radio rules and `iw reg get` before transmitting.
 
 For an Ethernet expansion, attach the RJ45 adapter and cable first. The CPU-facing interface carries switch traffic. Put the IP address on the external port.
 
@@ -172,15 +180,16 @@ dhclient -4 -1 lan0
 
 ### Remember a connection on a writable installation
 
-The default is a temporary session on both root types. Only on a [writable root](persistent-root.md), add `--save` when starting a station or AP to have it return on future boots. Starting a session successfully replaces the previous saved profile for that role. A failed connection preserves it.
+On a [writable root](persistent-root.md), add `--save` to remember a new station or AP. Run this example from UART0. Stopping Wi-Fi disconnects SSH.
 
 ```sh
+omega wifi disconnect
 omega wifi connect "My WiFi" --save
 omega wifi ap "OmegaPI lab" --channel 6 --save
 omega wifi profiles
 ```
 
-You can use either role alone. When both are saved, the station starts first. If that connection fails, the saved local AP can still start. The background restore leaves the serial login available. Check `/run/omega-wifi-start` after startup for `ready` or `failed`, then use `omega wifi status` to inspect the interfaces. If no profiles exist, the boot script does nothing.
+You can use either role alone. When both are saved, the station starts first. If that connection fails, the saved local AP can still start. The background restore leaves the serial login available. Check `/run/omega-wifi-start` after startup for `ready` or `failed`, then use `omega wifi status` to inspect the interfaces. After `omega wifi forget all` on Persistent, no AP reappears on reboot.
 
 Each profile includes the network name and a derived WPA2 key. **Treat that key like a password.** Files under `/etc/omegapi` are readable only by root, and the filesystem is unencrypted. Keep private copies of the disk secure. The helper never imports OpenWrt settings or credentials.
 
