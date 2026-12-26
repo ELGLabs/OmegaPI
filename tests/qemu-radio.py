@@ -154,7 +154,7 @@ with (
             print("Changed the WPA2 passphrase and reconnected with DHCP")
         success = f"\n{label}-PASS".encode()
         ok = wait_for(
-            success, f"\n{label}-FAILED".encode(), timeout=900 if gpio else 530
+            success, f"\n{label}-FAILED".encode(), timeout=900
         )
         send("/sbin/reboot")
         if p.wait(timeout=90) or ok != success:
@@ -164,7 +164,7 @@ with (
                 "GPIO direction, values, compatibility and read-only Dock ISP checks passed"
             )
         else:
-            print("AP, WPA2, DHCP, SSH, concurrent Wi-Fi, DNS, NAT and shutdown passed")
+            print("AP, WPA2, mDNS, DHCP, SSH, concurrent Wi-Fi, wired forwarding and shutdown passed")
     finally:
         if p.poll() is None:
             p.terminate()

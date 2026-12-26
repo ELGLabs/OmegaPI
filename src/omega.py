@@ -537,6 +537,8 @@ def saved_wifi(args):
 
 def running(name, pid):
     # A daemon may drop its pidfile before closing its radio interface.
+    if name in ("dnsmasq-lan", "dhclient-lan"):
+        name = name.removesuffix("-lan")
     try:
         return pid > 1 and Path(os.readlink(f"/proc/{pid}/exe")).name == name
     except (FileNotFoundError, ProcessLookupError):
@@ -577,6 +579,9 @@ def connected_channel():
 
 
 def down_ap():
+    hw = sys.modules[__name__]
+    if omega_network.wired_mode(hw) in ("router", "bridge"):
+        omega_network.stop_wired(hw, refresh=False)
     if not (RUN / "ap").exists():
         return
     if MDNS.exists():
@@ -662,6 +667,9 @@ def down_client():
 
 def start_ap(args, key):
     address = omega_network.ap_address(getattr(args, "address", omega_network.DEFAULT_AP))
+    wired = omega_network.wired_mode(sys.modules[__name__])
+    if wired in ("bridge", "router") or (wired == "host" and address == str(omega_network.LAN[1])):
+        raise RuntimeError("Run onion ethernet off before changing networks")
     channel = connected_channel() or args.channel
     if not 1 <= channel <= 11:
         raise ValueError("Use a compatible access point on channel 1..11")
@@ -721,6 +729,8 @@ ap_isolate=1
 
 
 def start_client(args, key):
+    if omega_network.wired_mode(sys.modules[__name__]) != "off":
+        raise RuntimeError("Run onion ethernet off before connecting to Wi-Fi")
     iface = Path("/sys/class/net/wlan0")
     if (RUN / "station").exists() or connected_channel() or (RUN / "ap").exists():
         raise RuntimeError("Stop current Wi-Fi sessions first")
@@ -775,6 +785,15 @@ network={{
         raise
 
 
+def ethernet(args):
+    data = omega_network.wired_command(sys.modules[__name__], args.mode)
+    if args.json:
+        print(json.dumps(data))
+    else:
+        for name, value in data.items():
+            print(name, value)
+
+
 def wifi(args):
     if args.mode in ("manage", "scan", "reload"):
         return omega_network.command(sys.modules[__name__], args)
@@ -792,7 +811,8 @@ def wifi(args):
         run("iw", "dev", "wlan0", "link")
         address = omega_network.active_address(sys.modules[__name__])
         print(f"SSH: ssh root@{address}" if daemon_pid("sshd") else "SSH: stopped")
-        print("Internet sharing:", "via wlan0" if (RUN / "sharing.json").exists() else "off")
+        uplink = "lan0" if omega_network.wired_mode(sys.modules[__name__]) == "router" else "wlan0"
+        print("Internet sharing:", "via " + uplink if (RUN / "sharing.json").exists() else "off")
         return
     if args.mode == "ap-stop":
         down_ap()
@@ -887,6 +907,10 @@ def parser():
         if mode == "flash":
             item.add_argument("--erase-and-write", action="store_true")
     radio = group("wifi", wifi)
+    wired = commands.add_parser("ethernet", help="Configure lan0 for this session")
+    wired.set_defaults(func=ethernet)
+    wired.add_argument("mode", choices=("check", "off", *omega_network.WIRED))
+    wired.add_argument("-j", "--json", action="store_true")
     radio.add_parser("manage", help="Read a single configuration request from standard input")
     radio.add_parser("scan", help="Scan the local Wi-Fi network list")
     radio.add_parser("reload", help="Apply saved networks and restart Wi-Fi").add_argument("--allow-ap-stop", action="store_true")
@@ -964,7 +988,7 @@ def main():
     RUN.mkdir(mode=0o700, exist_ok=True)
     if args.func is arduino and args.mode == "serial":
         arduino(args)
-    lock_name = {wifi: "wifi.lock", led: "led.lock"}.get(args.func, "lock")
+    lock_name = {wifi: "wifi.lock", ethernet: "wifi.lock", led: "led.lock"}.get(args.func, "lock")
     with (RUN / lock_name).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         args.func(args)

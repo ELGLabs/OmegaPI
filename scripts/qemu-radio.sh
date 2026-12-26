@@ -10,15 +10,17 @@ cd "$t/ramfs"
 gzip -dc /work/build/test-initrd.gz | cpio -idm --no-absolute-filenames --quiet
 k=$(ls "$t/modules/lib/modules")
 depmod -b "$t/modules" "$k"
-for module in nf_tables nft_ct nft_chain_nat nft_nat nft_masq ctr ecb ghash_generic ccm cmac gcm mac80211_hwsim; do
+for module in nf_tables nft_ct nft_chain_nat nft_nat nft_masq ctr ecb ghash_generic ccm cmac gcm mac80211_hwsim veth; do
     modprobe -d "$t/modules" -S "$k" --show-depends "$module"
 done | awk '/^insmod / && !seen[$2]++ {print $2}' >"$t/radio"
 sed -i '/^exec \/early-init/d' init
 mkdir -p lib/firmware
 cp /work/build/firmware/regulatory.db* lib/firmware/
 while read -r path; do
-    cp "$path" lib/
     name=$(basename "$path")
+    # The boot initrd has already loaded dependencies such as crc32c_generic.
+    if [[ -f lib/$name ]]; then continue; fi
+    cp "$path" lib/
     opts=
     if [[ $name = mac80211_hwsim.ko ]]; then opts="radios=3"; fi
     echo "insmod /lib/$name $opts || echo RADIO-ERROR-$name" >>init

@@ -360,3 +360,43 @@ class Networks(unittest.TestCase):
                 "--dhcp-range=192.168.9.100,192.168.9.150,255.255.255.0,1h",
                 run.call_args.args,
             )
+
+    def test_wired_client_and_router_preconditions(self):
+        for mode in omega_network.WIRED:
+            with self.assertRaisesRegex(RuntimeError, "No Ethernet"):
+                omega_network.start_wired(omega, mode)
+        (omega.WLAN.parent / "lan0").mkdir()
+        with self.assertRaisesRegex(RuntimeError, "access point"):
+            omega_network.start_wired(omega, "router")
+        (omega.RUN / "station").touch()
+        (omega.RUN / "ap").touch()
+        with self.assertRaisesRegex(RuntimeError, "Disconnect"):
+            omega_network.start_wired(omega, "client")
+        omega.config("ap-address", "192.168.100.1")
+        with self.assertRaisesRegex(RuntimeError, "Move the access point"):
+            omega_network.start_wired(omega, "host")
+        self.assertFalse((omega.RUN / "ethernet.json").exists())
+
+    def test_wired_sharing_and_firewall(self):
+        for invalid in ("lo", "eth0", "ap0"):
+            with self.assertRaises(ValueError):
+                omega_network.forwarding_rules(omega, invalid, ("ap0",))
+        rules = omega_network.forwarding_rules(omega, "wlan0", ("lan0", "ap0"))
+        self.assertIn('iifname "lan0" oifname "wlan0" ip saddr 192.168.100.0/24', rules)
+        self.assertIn(
+            'iifname "wlan0" oifname "lan0" ip daddr 192.168.100.0/24 ct state { established, related }',
+            rules,
+        )
+        self.assertEqual(rules.count("counter masquerade"), 2)
+        self.assertNotIn('iifname "lan0" oifname "ap0"', rules)
+        with patch.object(omega, "run") as run, patch.object(omega, "wait_for"):
+            omega_network.start_dhcp(omega, False, wired=True)
+            self.assertIn("--interface=lan0", run.call_args.args)
+            self.assertIn(
+                "--dhcp-range=192.168.100.100,192.168.100.150,255.255.255.0,12h",
+                run.call_args.args,
+            )
+            self.assertIn("--port=0", run.call_args.args)
+        with patch.object(onion.subprocess, "call", return_value=0) as call:
+            self.assertEqual(onion.main(["-t", "ethernet", "host"]), 0)
+            call.assert_called_once_with([onion.OMEGA, "ethernet", "host"])

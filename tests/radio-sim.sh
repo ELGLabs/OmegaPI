@@ -111,9 +111,58 @@ ip netns exec peer wget --ca-certificate=/etc/omegapi-web/cert.pem -T 20 -qO- ht
 ip netns exec peer ping -c 2 -W 5 198.51.100.1
 ip netns exec peer getent ahostsv4 router.example | grep -F 198.51.100.1
 nft list table ip omegapi_share | grep -E 'counter packets [1-9][0-9]* bytes [0-9]+ masquerade'
+# One end represents the external Ethernet port. A fourth namespace acts
+# as a wired client behind the Omega, then as the upstream wired router.
+ip netns add wired
+mkdir -p /etc/netns/wired
+touch /etc/netns/wired/resolv.conf
+ip link add lan0 type veth peer name wire
+ip link set wire netns wired
+ip netns exec wired ip link set lo up
+ip netns exec wired ip link set wire up
+onion -t ethernet host
+ip netns exec wired dhclient -4 -1 -pf /tmp/wired-host.pid -lf /tmp/wired-host.leases wire
+ip netns exec wired ip -br -4 addr show dev wire | grep -E '192\.168\.100\.1([0-4][0-9]|50)/24'
+test -z "$(ip netns exec wired ip -4 route show default)"
+ip netns exec wired ping -c 1 -W 4 192.168.100.1
+ip netns exec wired dhclient -4 -r -pf /tmp/wired-host.pid -lf /tmp/wired-host.leases wire
+onion ethernet off
+ip netns exec wired ip link set wire up
+onion ethernet bridge
+ip netns exec wired dhclient -4 -1 -pf /tmp/wired-peer.pid -lf /tmp/wired-peer.leases wire
+ip netns exec wired ip -4 route show default | grep -F '192.168.100.1'
+ip netns exec wired ping -c 2 -W 4 198.51.100.1
+ip netns exec peer ping -c 1 -W 4 198.51.100.1
+ip netns exec wired dhclient -4 -r -pf /tmp/wired-peer.pid -lf /tmp/wired-peer.leases wire
+onion ethernet off
+ip netns exec peer ping -c 1 -W 4 198.51.100.1
 ip netns exec peer python3 /tmp/peer.py wifi disconnect
 omega wifi disconnect
 test ! -f /run/omegapi/sharing.json
 test "$(cat /proc/sys/net/ipv4/conf/wlan0/forwarding)" = 0
 if nft list table ip omegapi_share 2>/dev/null; then exit 1; fi
+ip netns exec wired ip link set wire up
+ip netns exec wired ip addr add 192.0.2.1/24 dev wire
+ip netns exec wired ip addr add 203.0.113.10/32 dev lo
+ip netns exec wired dnsmasq --conf-file=/dev/null --interface=wire --bind-interfaces \
+    --no-resolv --address=/wired.example/203.0.113.10 --pid-file=/tmp/wired-dns.pid \
+    --dhcp-range=192.0.2.20,192.0.2.29,255.255.255.0,1h --dhcp-leasefile=/tmp/wired-dns.leases
+onion ethernet client
+onion -j ethernet check | grep -F '"mode": "client"'
+ip -4 route show default dev lan0 | grep -F 192.0.2.1
+ping -c 2 -W 4 203.0.113.10
+onion ethernet off
+test -z "$(ip -o -4 addr show dev lan0)"
+printf '%s\n' test-wired | omega wifi ap OmegaPI-wired --password-stdin
+onion ethernet router
+printf '%s\n' test-wired | ip netns exec peer python3 /tmp/peer.py wifi connect OmegaPI-wired --password-stdin
+ip netns exec peer ping -c 2 -W 4 203.0.113.10
+echo 'nameserver 192.168.3.1' >/etc/netns/peer/resolv.conf
+ip netns exec peer getent ahostsv4 wired.example | grep -F 203.0.113.10
+ip netns exec peer python3 /tmp/peer.py wifi disconnect
+onion ethernet off
+omega wifi disconnect
+test ! -f /run/omegapi/ethernet.json
+test ! -f /run/omegapi/sharing.json
+echo ETHERNET-PASS
 echo RADIO-PASS

@@ -155,6 +155,7 @@ def main(argv):
         )
         return 0 if argv in (["-h"], ["--help"]) else 2
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    p.add_argument("-t", action="store_true", help="Use temporary Ethernet settings")
     p.add_argument(
         "-j", action="store_true", help="JSON output for OS, time and Ethernet queries"
     )
@@ -164,7 +165,9 @@ def main(argv):
     host = sub.add_parser("hostname")
     host.add_argument("action", choices=("get", "set"))
     host.add_argument("name", nargs="?")
-    sub.add_parser("ethernet").add_argument("action", choices=["check"])
+    sub.add_parser("ethernet").add_argument(
+        "action", choices=("check", "client", "host", "router", "bridge", "off")
+    )
     sub.add_parser("pwm").add_argument(
         "params", nargs="+", metavar="CHANNEL DUTY HZ | CHANNEL disable"
     )
@@ -181,6 +184,8 @@ def main(argv):
             "params", nargs=argparse.REMAINDER
         )
     args = p.parse_args(argv)
+    if args.t and args.topic != "ethernet":
+        raise ValueError("Use -t with ethernet")
     if args.topic == "os":
         if args.action == "update":
             raise ValueError("Use matched OmegaPI releases. No firmware was written.")
@@ -200,14 +205,7 @@ def main(argv):
             configure_zone(args.zone)
         result = {"timezone": Path("/etc/timezone").read_text().strip()}
     elif args.topic == "ethernet":
-        data = json.loads(
-            subprocess.check_output(["ip", "-j", "addr", "show", "dev", "lan0"])
-        )
-        result = {
-            "interface": "lan0",
-            "link": data[0]["operstate"],
-            "addresses": [a["local"] for a in data[0]["addr_info"]],
-        }
+        return subprocess.call([OMEGA, "ethernet", args.action, *(["--json"] if args.j else [])])
     else:
         command = (
             pwm(args.params) if args.topic == "pwm" else [args.topic, *args.params]

@@ -48,24 +48,45 @@ def ap_subnet(hw):
 
 
 SHARE_TABLE = "omegapi_share"
-SHARE_RULES = """\
-create table ip omegapi_share
-add chain ip omegapi_share input { type filter hook input priority -5; policy accept; }
-add rule ip omegapi_share input iifname != "ap0" ip daddr 192.168.3.1 udp dport 53 drop
-add rule ip omegapi_share input iifname != "ap0" ip daddr 192.168.3.1 tcp dport 53 drop
-add chain ip omegapi_share forward { type filter hook forward priority -5; policy accept; }
-add rule ip omegapi_share forward iifname "ap0" oifname "wlan0" ip saddr 192.168.3.0/24 ct state { new, established, related } counter accept
-add rule ip omegapi_share forward iifname "wlan0" oifname "ap0" ip daddr 192.168.3.0/24 ct state { established, related } counter accept
-add rule ip omegapi_share forward iifname "ap0" drop
-add rule ip omegapi_share forward oifname "ap0" drop
-add rule ip omegapi_share forward iifname "wlan0" drop
-add chain ip omegapi_share postrouting { type nat hook postrouting priority srcnat; policy accept; }
-add rule ip omegapi_share postrouting iifname "ap0" oifname "wlan0" ip saddr 192.168.3.0/24 counter masquerade
-"""
+LAN = ipaddress.ip_network("192.168.100.0/24")
 
 
-def uplink_ready(hw):
-    if not (hw.RUN / "station").exists() or not hw.connected_channel():
+def forwarding_rules(hw, uplink, downstream):
+    """Only the requested downstream networks may initiate forwarded traffic."""
+    if (
+        uplink not in ("wlan0", "lan0")
+        or not downstream
+        or uplink in downstream
+        or set(downstream) - {"ap0", "lan0"}
+    ):
+        raise ValueError("Invalid forwarding interfaces")
+    rules = [
+        "create table ip omegapi_share",
+        "add chain ip omegapi_share input { type filter hook input priority -5; policy accept; }",
+        "add chain ip omegapi_share forward { type filter hook forward priority -5; policy accept; }",
+        "add chain ip omegapi_share postrouting { type nat hook postrouting priority srcnat; policy accept; }",
+    ]
+    for name in downstream:
+        net = LAN if name == "lan0" else ap_subnet(hw)
+        for protocol in ("udp", "tcp"):
+            rules.append(
+                f'add rule ip omegapi_share input iifname != "{name}" ip daddr {net[1]} {protocol} dport 53 drop'
+            )
+        rules += [
+            f'add rule ip omegapi_share forward iifname "{name}" oifname "{uplink}" ip saddr {net} ct state {{ new, established, related }} counter accept',
+            f'add rule ip omegapi_share forward iifname "{uplink}" oifname "{name}" ip daddr {net} ct state {{ established, related }} counter accept',
+            f'add rule ip omegapi_share postrouting iifname "{name}" oifname "{uplink}" ip saddr {net} counter masquerade',
+        ]
+    for name in (*downstream, uplink):
+        rules.append(f'add rule ip omegapi_share forward iifname "{name}" drop')
+        rules.append(f'add rule ip omegapi_share forward oifname "{name}" drop')
+    return "\n".join(rules) + "\n"
+
+
+def uplink_ready(hw, uplink="wlan0", subnet=None):
+    if uplink == "wlan0" and (
+        not (hw.RUN / "station").exists() or not hw.connected_channel()
+    ):
         return False
     output = hw.run(
         "ip",
@@ -74,7 +95,7 @@ def uplink_ready(hw):
         "route",
         "show",
         "dev",
-        "wlan0",
+        uplink,
         capture_output=True,
         text=True,
         timeout=5,
@@ -82,14 +103,14 @@ def uplink_ready(hw):
     routes = [r.get("dst") for r in json.loads(output.stdout)]
     if "default" not in routes:
         return False
-    local = ap_subnet(hw)
+    local = subnet or ap_subnet(hw)
     for dst in routes:
         if (
             dst
             and dst != "default"
             and local.overlaps(ipaddress.ip_network(dst, strict=False))
         ):
-            raise RuntimeError(f"The router overlaps the Omega AP subnet {local}")
+            raise RuntimeError(f"The router overlaps the Omega subnet {local}")
     return True
 
 
@@ -98,29 +119,27 @@ def stop_sharing(hw):
     if not state.exists():
         return
     previous = json.loads(hw.read(state))
-    for name in ("ap0", "wlan0"):
+    for name in ("ap0", "wlan0", "lan0"):
         path = FORWARDING / name / "forwarding"
-        if path.exists() and previous[name] == "0":
+        if previous.get(name) == "0" and path.exists():
             hw.write(path, "0")
     hw.run("nft", "delete", "table", "ip", SHARE_TABLE)
     state.unlink()
 
 
-def start_sharing(hw):
-    """Limit forwarding to the access point and its Wi-Fi uplink."""
+def start_sharing(hw, uplink="wlan0", downstream=("ap0",)):
     state = hw.RUN / "sharing.json"
     if state.exists():
         raise RuntimeError("Internet sharing is already active")
+    rules = forwarding_rules(hw, uplink, downstream)
     before = {
-        name: hw.read(FORWARDING / name / "forwarding") for name in ("ap0", "wlan0")
+        name: hw.read(FORWARDING / name / "forwarding")
+        for name in (*downstream, uplink)
     }
-    rules = SHARE_RULES.replace("192.168.3.0/24", str(ap_subnet(hw))).replace(
-        DEFAULT_AP, active_address(hw)
-    )
     hw.run("nft", "-f", "-", input=rules, text=True, capture_output=True)
     try:
         hw.config("sharing.json", json.dumps(before))
-        for name in ("wlan0", "ap0"):
+        for name in (uplink, *downstream):
             if before[name] == "0":
                 hw.write(FORWARDING / name / "forwarding", "1")
     except BaseException:
@@ -131,9 +150,13 @@ def start_sharing(hw):
         raise
 
 
-def start_dhcp(hw, shared):
-    address = active_address(hw)
-    subnet = ap_subnet(hw)
+def start_dhcp(hw, shared, wired=False):
+    subnet = LAN if wired else ap_subnet(hw)
+    address = str(subnet[1])
+    name = "dnsmasq-lan" if wired else "dnsmasq"
+    device = "lan0" if wired else "ap0"
+    duration = "12h" if wired else "1h"
+    leases = "wired-leases" if wired else "leases"
     relay = (
         [
             "--no-hosts",
@@ -148,15 +171,15 @@ def start_dhcp(hw, shared):
     hw.run(
         "dnsmasq",
         "--conf-file=/dev/null",
-        "--interface=ap0",
+        "--interface=" + device,
         "--bind-interfaces",
         "--except-interface=lo",
-        f"--dhcp-range={subnet[100]},{subnet[150]},255.255.255.0,1h",
+        f"--dhcp-range={subnet[100]},{subnet[150]},255.255.255.0,{duration}",
         *relay,
-        "--dhcp-leasefile=" + str(hw.RUN / "leases"),
-        "--pid-file=" + str(hw.RUN / "dnsmasq.pid"),
+        "--dhcp-leasefile=" + str(hw.RUN / leases),
+        "--pid-file=" + str(hw.RUN / (name + ".pid")),
     )
-    hw.wait_for(lambda: hw.daemon_pid("dnsmasq"), "DHCP server did not start")
+    hw.wait_for(lambda: hw.daemon_pid(name), "DHCP server did not start")
 
 
 def start_services(hw):
@@ -178,6 +201,201 @@ def start_services(hw):
         )
     start_dhcp(hw, False)
     return False
+
+
+WIRED = ("client", "router", "host", "bridge")
+
+
+def wired_mode(hw):
+    state = hw.RUN / "ethernet.json"
+    if not state.is_file():
+        return "off"
+    mode = json.loads(hw.read(state))["mode"]
+    if mode not in WIRED:
+        raise RuntimeError("Unexpected Ethernet state")
+    return mode
+
+
+def nic_info(hw):
+    ports = json.loads(
+        hw.run(
+            "ip",
+            "-j",
+            "addr",
+            "show",
+            "dev",
+            "lan0",
+            capture_output=True,
+            text=True,
+            timeout=6,
+        ).stdout
+    )
+    if len(ports) != 1 or ports[0].get("master"):
+        raise RuntimeError("Expected an independent Ethernet port named lan0")
+    return ports[0]
+
+
+def stop_wired(hw, refresh=True):
+    """Only stop services and release leases created by this command."""
+    path = hw.RUN / "ethernet.json"
+    mode = wired_mode(hw)
+    if mode == "off":
+        return
+    active = json.loads(hw.read(path))
+    ap = (hw.RUN / "ap").exists()
+    if mode in ("bridge", "router"):
+        if mode == "router" and ap:
+            hw.stop("dnsmasq")
+        stop_sharing(hw)
+    if mode in ("host", "bridge"):
+        hw.stop("dnsmasq-lan")
+        if any(row.get("local") == str(LAN[1]) for row in nic_info(hw)["addr_info"]):
+            hw.run("ip", "addr", "del", f"{LAN[1]}/24", "dev", "lan0")
+    else:
+        hw.stop("dhclient-lan")
+        for item in nic_info(hw)["addr_info"]:
+            if item["family"] == "inet" and item["local"] == active.get("lease"):
+                address = ipaddress.ip_interface(f"{item['local']}/{item['prefixlen']}")
+                hw.run("ip", "addr", "del", str(address), "dev", "lan0")
+        # dhclient records a DNS configuration when it obtains a lease.
+        # Preserve any change an administrator made since that transaction.
+        resolv = Path("/etc/resolv.conf")
+        if (
+            active.get("after") is not None
+            and resolv.is_file()
+            and not resolv.is_symlink()
+            and resolv.read_text() == active["after"]
+        ):
+            resolv.write_text(active["before"])
+    for name in active["down"]:
+        hw.run("ip", "link", "set", name, "down")
+    path.unlink()
+    if refresh and ap:
+        if mode == "router":
+            start_dhcp(hw, False)
+        elif mode == "bridge" and active.get("shared"):
+            start_sharing(hw)
+
+
+def start_wired(hw, mode):
+    if mode not in WIRED:
+        raise ValueError("Unknown wired mode")
+    if wired_mode(hw) != "off":
+        raise RuntimeError("Run onion ethernet off before switching modes")
+    if not (hw.WLAN.parent / "lan0").exists():
+        raise RuntimeError("No Ethernet port (lan0)")
+    ap = (hw.RUN / "ap").exists()
+    station = (hw.RUN / "station").exists()
+    if mode == "router" and not ap:
+        raise RuntimeError("Enable the local access point first")
+    if mode in ("client", "router") and station:
+        raise RuntimeError(
+            "Disconnect the Wi-Fi station before selecting a wired uplink"
+        )
+    if mode in ("host", "bridge"):
+        if ap and ap_subnet(hw).overlaps(LAN):
+            raise RuntimeError("Move the access point away from 192.168.100.0/24 first")
+        if mode == "bridge" and not uplink_ready(hw, "wlan0", LAN):
+            raise RuntimeError("Connect Wi-Fi to a router first")
+        routes = json.loads(
+            hw.run(
+                "ip", "-j", "-4", "route", "show", capture_output=True, text=True
+            ).stdout
+        )
+        if any(
+            row.get("dst")
+            and row["dst"] != "default"
+            and LAN.overlaps(ipaddress.ip_network(row["dst"], strict=False))
+            for row in routes
+        ):
+            raise RuntimeError("Ethernet host subnet 192.168.100.0/24 is in use")
+    link = nic_info(hw)
+    if any(a["family"] == "inet" for a in link["addr_info"]):
+        raise RuntimeError(
+            "lan0 already has an IPv4 address. Leave existing settings in place."
+        )
+    interfaces = [name for name in ("eth0", "lan0") if (hw.WLAN.parent / name).is_dir()]
+    down = [
+        name
+        for name in interfaces
+        if not int(hw.read(hw.WLAN.parent / name / "flags"), 16) & 1
+    ]
+    state = {
+        "mode": mode,
+        "down": down[::-1],
+        "shared": (hw.RUN / "sharing.json").exists(),
+    }
+    hw.config("ethernet.json", json.dumps(state))
+    try:
+        for name in down:
+            hw.run("ip", "link", "set", name, "up")
+        if mode in ("host", "bridge"):
+            hw.run("ip", "addr", "add", f"{LAN[1]}/24", "dev", "lan0")
+            if mode == "bridge":
+                stop_sharing(hw)
+                targets = ("lan0", "ap0") if state["shared"] and ap else ("lan0",)
+                start_sharing(hw, "wlan0", targets)
+            start_dhcp(hw, mode == "bridge", wired=True)
+        else:
+            start_wired_client(hw, state)
+            if mode == "router":
+                if not uplink_ready(hw, "lan0"):
+                    raise RuntimeError("No Ethernet gateway")
+                hw.stop("dnsmasq")
+                start_sharing(hw, "lan0")
+                start_dhcp(hw, True)
+    except BaseException:
+        stop_wired(hw)
+        raise
+
+
+def start_wired_client(hw, state):
+    resolv = Path("/etc/resolv.conf")
+    if not resolv.is_file() or resolv.is_symlink():
+        raise RuntimeError("The Ethernet client requires the stock Debian resolver")
+    state["before"] = resolv.read_text()
+    hw.wait_for(
+        lambda: hw.read(hw.WLAN.parent / "lan0/carrier") == "1",
+        "No Ethernet carrier",
+        8,
+    )
+    try:
+        hw.run(
+            "dhclient",
+            "-4",
+            "-1",
+            "-pf",
+            str(hw.RUN / "dhclient-lan.pid"),
+            "-lf",
+            str(hw.RUN / "dhclient-lan.leases"),
+            "lan0",
+            timeout=90,
+        )
+    finally:
+        state["after"] = resolv.read_text()
+        for item in nic_info(hw)["addr_info"]:
+            if item["family"] == "inet":
+                state["lease"] = item["local"]
+                break
+        hw.config("ethernet.json", json.dumps(state))
+    if not state.get("lease"):
+        raise RuntimeError("The Ethernet port did not receive an IPv4 lease")
+    if (hw.RUN / "ap").exists():
+        uplink_ready(hw, "lan0")
+
+
+def wired_command(hw, mode):
+    if mode == "off":
+        stop_wired(hw)
+    elif mode != "check":
+        start_wired(hw, mode)
+    data = nic_info(hw)
+    return {
+        "interface": "lan0",
+        "link": data["operstate"],
+        "mode": wired_mode(hw),
+        "addresses": [a["local"] for a in data["addr_info"]],
+    }
 
 
 def profiles(hw, role):
@@ -535,11 +753,15 @@ def manage(hw, req):
         match = re.search(r"^\s*SSID: (.+)$", link.stdout, re.M)
         signal = re.search(r"^\s*signal:\s*(-?\d+) dBm", link.stdout, re.M)
         name = hw.RUN / "ap-ssid"
+        uplink = "lan0" if wired_mode(hw) == "router" else "wlan0"
         return {
             "persistent": persistent,
             "station": decode_ssid(match[1]) if match else None,
             "signal": int(signal[1]) if signal else None,
-            "sharing": (hw.RUN / "sharing.json").exists() and bool(match),
+            "sharing": (hw.RUN / "sharing.json").exists()
+            and bool(match or uplink == "lan0")
+            and name.is_file(),
+            "uplink": uplink,
             "ap": hw.read(name) if name.exists() else None,
             "address": active_address(hw) if name.exists() else None,
             "local": hw.read(hw.RUN / "mdns") if (hw.RUN / "mdns").is_file() else None,
