@@ -59,7 +59,7 @@ GPIO19 is reserved for Arduino reset. Use Debian `apt` for packages. OpenWrt `uc
 
 This application update keeps the current SD partitions, U-Boot, kernel, passwords, host keys and Wi-Fi profiles. It requires an unmodified v0.3 `omega`, Debian 12 mipsel and 32 MiB free. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. The previous command is saved in `/var/backups/omegapi/`.
 
-1. In the [v0.4.0 release](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.4.0), download **OmegaPI-console.tar.xz** and **SHA256SUMS**. In the download folder on your computer, verify the archive and copy it over the board’s Wi-Fi.
+1. In the [v0.4.1 release](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.4.1), download **OmegaPI-console.tar.xz** and **SHA256SUMS**. In the download folder on your computer, verify the archive and copy it over the board’s Wi-Fi.
 
    ```sh
    grep '  OmegaPI-console.tar.xz$' SHA256SUMS | shasum -a 256 -c -

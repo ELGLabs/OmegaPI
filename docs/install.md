@@ -12,21 +12,21 @@ You need an **Omega2+ or Omega2S+** (128 MiB RAM, 32 MiB flash), a spare microSD
 | Replace a card after installing U-Boot | [Prepare a card](#prepare-the-card) from the **same release** → [Log in](#first-boot) |
 
 > [!IMPORTANT]
-> **Already installed U-Boot v0.1, v0.2 or v0.3?** Keep that release’s card for automatic boot. A newer card can send you back to OpenWrt. To try v0.4.0, use a spare card and [start it over UART](#try-debian-over-uart).
+> **Already installed U-Boot v0.1, v0.2 or v0.3?** Keep that release’s card for automatic boot. A newer card can send you back to OpenWrt. To try v0.4.1, use a spare card and [start it over UART](#try-debian-over-uart).
 
 ## Prepare the card
 
 ### 1. Download Debian
 
-These steps use [v0.4.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.4.0). For another release, use its files and tag throughout. Choose **one** image and unzip it.
+These steps use [v0.4.1](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.4.1). For another release, use its files and tag throughout. Choose **one** image and unzip it.
 
-- [OmegaPI-persistent.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.0/OmegaPI-persistent.img.zip) — **Recommended.** Saves files and packages.
-- [OmegaPI-ram.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.0/OmegaPI-ram.img.zip) — Temporary. Changes disappear at restart.
+- [OmegaPI-persistent.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.1/OmegaPI-persistent.img.zip) — **Recommended.** Saves files and packages.
+- [OmegaPI-ram.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.1/OmegaPI-ram.img.zip) — Temporary. Changes disappear at restart.
 
 <details>
 <summary>Check the extracted image before writing it</summary>
 
-Save [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.0/SHA256SUMS) and [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.0/IMAGES.sha256) beside the `.img` in Downloads. On your Mac, run these commands.
+Save [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.1/SHA256SUMS) and [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.1/IMAGES.sha256) beside the `.img` in Downloads. On your Mac, run these commands.
 
 ```sh
 cd ~/Downloads
@@ -75,7 +75,7 @@ Start Debian once without changing U-Boot or OpenWrt. No Ethernet needed.
 
 ### 1. Set up your Mac once
 
-Save [OmegaPI-boot-kit.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.0/OmegaPI-boot-kit.zip) and [OmegaPI-uboot.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.0/OmegaPI-uboot.zip) in **Downloads**. Keep both files zipped.
+Save [OmegaPI-boot-kit.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.1/OmegaPI-boot-kit.zip) and [OmegaPI-uboot.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.1/OmegaPI-uboot.zip) in **Downloads**. Keep both files zipped.
 
 Open **Terminal 2** on your Mac. Run this once with Git and Python 3 installed. Git creates `Downloads/OmegaPI`. Stop on any error.
 
@@ -83,7 +83,7 @@ Open **Terminal 2** on your Mac. Run this once with Git and Python 3 installed. 
 cd ~/Downloads
 git clone https://github.com/ELGLabs/OmegaPI.git
 cd OmegaPI
-git checkout -q v0.4.0
+git checkout -q v0.4.1
 unzip -q ../OmegaPI-boot-kit.zip -d out
 unzip -q ../OmegaPI-uboot.zip -d uboot
 ./scripts/verify-local.sh
@@ -161,7 +161,7 @@ Expect Debian `12.x`. With `Debian ext4 persistent root`, changes are saved. Wit
 This optional step makes Debian start without a computer. It replaces the bootloader in internal flash.
 
 > [!WARNING]
-> A failed flash can disable the serial menu and Web Recovery. A CH340 alone cannot repair it. Proceed only with **wired Ethernet**, a **verified flash backup** and a **working 3.3 V SPI programmer**. We tested v0.4.0 in emulation only.
+> A failed flash can disable the serial menu and Web Recovery. A CH340 alone cannot repair it. Proceed only with **wired Ethernet**, a **verified flash backup** and a **working 3.3 V SPI programmer**. We tested v0.4.1 in emulation only.
 
 ### 1. Check before you flash
 
