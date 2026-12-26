@@ -50,7 +50,15 @@ def verify_layout(base):
     ok = {HW, HW.with_name("omega_network.py"), Path("etc/pam.d/omegapi")}
     ok.update(
         Path("usr/local/sbin") / name
-        for name in ["omega-web", "onion", "wifisetup", "omega-expansion", *ALIASES]
+        for name in [
+            "omega-web",
+            "onion",
+            "wifisetup",
+            "omega-expansion",
+            "omega-camera",
+            "omega-serial",
+            *ALIASES,
+        ]
     )
     ok.update(
         Path("usr/share/doc/omegapi") / name

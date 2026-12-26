@@ -16,6 +16,8 @@ install -d "$bin" "$site" "$lib/public" "$dest/etc/pam.d" "$dest/usr/share/doc/o
 install -m755 src/omega.py "$site/omegapi_hw.py"
 install -m644 src/omega_network.py "$site/"
 install -m755 src/onion.py "$bin/onion"
+install -m755 src/serial_tools.py "$bin/omega-serial"
+mipsel-linux-gnu-gcc -Wall -Werror -Os -s -o "$bin/omega-camera" src/omega-camera.c
 install -m755 "$web/omega-web" "$bin/omega-web"
 install -m755 "$wifi/wifi_setup.py" "$bin/wifisetup"
 for name in wifi wifimanager wifi-manager; do ln -s wifisetup "$bin/$name"; done
