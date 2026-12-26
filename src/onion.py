@@ -179,7 +179,7 @@ def main(argv):
         nargs="?",
         help="Compatibility only. Debian reads its IANA zone database.",
     )
-    for name in ("status", "gpio", "wifi", "led", "arduino"):
+    for name in ("status", "gpio", "wifi", "led", "arduino", "w1"):
         sub.add_parser(name, add_help=False).add_argument(
             "params", nargs=argparse.REMAINDER
         )

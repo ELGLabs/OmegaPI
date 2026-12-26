@@ -23,7 +23,27 @@ The Power Dock 2 readout leaves the battery LEDs alone. GPIO16 and GPIO19 have o
 - **SparkFun Qwiic** supports [BME280](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf) temperature, humidity and pressure at 0x76 or 0x77 and the [AMG8833](https://cdn.sparkfun.com/assets/4/1/c/0/1/Grid-EYE_Datasheet.pdf) 8 × 8 temperature grid at 0x68 or 0x69. Check the attached device first. These addresses can also belong to other peripherals. The BME280 may be woken briefly for a reading. Use `qwiic-exp bme280 --address 0x77` or `qwiic-exp amg8833 --address 0x69`. Other modules in the [original catalog](https://github.com/OnionIoT/OOS-App-Sparkfun-Qwiic/tree/1c9d1b919d4bb19c811b77a97954db0a97f7a850) have no controls in this build.
 - **Webcam** requires an MJPEG-capable USB camera at `/dev/video0`. `omega-camera >frame.jpg` saves one frame. Time-lapse saves 2–120 numbered JPEGs in a new workspace folder with 2–3600 seconds between frames. A new capture waits for the previous one. Switching apps stops future captures.
 - **Serial monitor** reads a sample from a free UART. `omega-serial dock --baud 115200` reads UART1. `omega-serial uart2 --baud 9600` requires the UART2 mux to be in UART mode. A read consumes data. Do not run a second reader.
-- **1-Wire** lists registered DS18B20 sensors in `/sys/bus/w1/devices/`. A supported master must already be present. The stock image reserves no GPIO for 1-Wire at boot.
+- **1-Wire** lists registered DS18B20 sensors in `/sys/bus/w1/devices/`. The new kernel supports attaching a GPIO master at runtime. Older kernels can still read sensors connected to an existing master.
+
+## Set up a 1-Wire bus
+
+The [original example](https://docs.onion.io/omega2-docs/communicating-with-1w-devices.html) uses GPIO19. **On Arduino Dock 2 that pin resets the ATmega328P.** Choose one free GPIO from 0–3, 14, 35–37. With power off, connect an externally powered 3.3 V DS18B20, a common ground and the sensor’s specified pull-up to 3.3 V. The example below assumes the data wire is on GPIO14.
+
+1. In **1-Wire**, select pin **14** and choose **Attach bus**. Confirm only after checking the circuit.
+2. Wait a few seconds. Select **Refresh devices**, then **Read temperature**.
+3. Select **Release bus** before using that GPIO elsewhere. No pin is reserved at the next boot.
+
+From a terminal, run these commands on a free GPIO.
+
+```sh
+omega w1 attach 14
+omega w1 status
+ls /sys/bus/w1/devices/
+cat /sys/bus/w1/devices/28-*/w1_slave
+omega w1 off
+```
+
+If the selector is absent, the running kernel lacks the OmegaPI selector. Installing only the console cannot replace the kernel.
 
 ## Python 3
 

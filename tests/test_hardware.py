@@ -19,6 +19,32 @@ class HardwareTests(unittest.TestCase):
     def parse(self, line):
         return omega.parser().parse_args(line.split())
 
+    def test_w1_pin_ownership(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(omega, "ONEWIRE", Path(tmp) / "master"),
+            patch.object(omega, "GPIO", Path(tmp)),
+            patch.object(omega, "check_bank"),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "matching"):
+                omega.onewire(self.parse("w1 status"))
+            omega.ONEWIRE.write_text("off")
+            with (
+                contextlib.redirect_stderr(io.StringIO()),
+                self.assertRaises(SystemExit),
+            ):
+                self.parse("w1 attach 19")
+            (Path(tmp) / "gpio14").mkdir()
+            with self.assertRaisesRegex(RuntimeError, "exported"):
+                omega.onewire(self.parse("w1 attach 14"))
+            omega.onewire(self.parse("w1 attach 35"))
+            self.assertEqual(omega.read(omega.ONEWIRE), "35")
+            with self.assertRaisesRegex(RuntimeError, "off"):
+                omega.onewire(self.parse("w1 attach 36"))
+            omega.onewire(self.parse("w1 off"))
+            self.assertEqual(omega.read(omega.ONEWIRE), "off")
+
     def test_custom_led_blink_and_restore(self):
         self.assertEqual(
             omega.morse_pattern("a b"),

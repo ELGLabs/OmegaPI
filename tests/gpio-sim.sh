@@ -13,6 +13,25 @@ echo 1 > "$root/live"
 gpiodetect
 test "$(cat "$root/gpio-bank0/chip_name")" = gpiochip0
 test "$(cat /sys/class/gpio/gpiochip0/label)" = 10000600.gpio-bank0
+w1=/sys/kernel/omegapi_w1/gpio
+test "$(cat "$w1")" = off
+if echo 19 >"$w1" 2>/dev/null; then exit 22; fi
+if echo 14 >"$w1" 2>/dev/null; then exit 23; fi
+echo 35 >/sys/class/gpio/export
+if echo 35 >"$w1" 2>/dev/null; then exit 24; fi
+echo 35 >/sys/class/gpio/unexport
+omega w1 attach 35
+test "$(cat "$w1")" = 35
+test "$(omega w1 status)" = 35
+test -e /sys/bus/w1/devices/w1_bus_master1/w1_master_slave_count
+if echo 36 >"$w1" 2>/dev/null; then exit 25; fi
+if echo 35 >/sys/class/gpio/export 2>/dev/null; then exit 26; fi
+omega w1 off
+test "$(cat "$w1")" = off
+echo 35 >/sys/class/gpio/export
+echo 35 >/sys/class/gpio/unexport
+if dmesg | grep -E 'WARNING:|BUG:|enforced open drain'; then exit 27; fi
+echo W1-GPIO-PASS
 python3 -B /tmp/omega-buses.py
 omega gpio input 0
 omega gpio direction 0

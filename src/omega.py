@@ -29,6 +29,7 @@ ROLES = ("station", "ap")
 GPIO = Path("/sys/class/gpio")
 PWM = Path("/sys/class/pwm")
 LED = Path("/sys/class/leds/amber:system")
+ONEWIRE = Path("/sys/kernel/omegapi_w1/gpio")
 # Pads free with the default Arduino Dock 2 mux. Access other functions through
 # the corresponding Linux driver. In particular, never treat GPIO19 as PWM.
 PINS = (0, 1, 2, 3, 14, 35, 36, 37)
@@ -301,6 +302,32 @@ def led(args):
                 write(LED / key, value)
     else:
         write(LED / "trigger", args.mode)
+
+
+def onewire(args):
+    """Attach a single w1-gpio master to a free general-purpose line."""
+    if not ONEWIRE.is_file():
+        raise RuntimeError("A matching OmegaPI 1-Wire kernel is required")
+    current = read(ONEWIRE)
+    if args.mode == "status":
+        print(current)
+        return
+    if args.mode == "off":
+        value = "off"
+    else:
+        if args.pin not in PINS:
+            raise ValueError("Choose a general-purpose GPIO")
+        check_bank(args.pin)
+        value = str(args.pin)
+        if current not in ("off", value):
+            raise RuntimeError("Run omega w1 off before selecting another GPIO")
+        if (GPIO / f"gpio{args.pin}").exists():
+            raise RuntimeError("This GPIO is already exported")
+    if current != value:
+        write(ONEWIRE, value)
+    if read(ONEWIRE) != value:
+        raise RuntimeError("Cannot change 1-Wire master")
+    print(value)
 
 
 def arduino(args):
@@ -892,6 +919,10 @@ def parser():
     morse = light.add_parser("morse", help="Blink a message once, then restore the LED")
     morse.add_argument("message")
     morse.add_argument("--unit-ms", type=int, default=150)
+    wire = group("w1", onewire)
+    wire.add_parser("status")
+    wire.add_parser("off")
+    wire.add_parser("attach").add_argument("pin", type=int, choices=PINS)
     groups = group("mux", mux)
     groups.add_parser("get").add_argument("group", nargs="?", choices=MUX_MODES)
     switch = groups.add_parser("set")
