@@ -73,8 +73,10 @@ jobs:
           qemu-system-mipsel --version
           docker version
 
-      - name: Compile the optional Arduino Dock 2 sketch
-        run: bash scripts/check-arduino.sh
+      - name: Compile the optional Arduino Dock 2 sketch and test its pins
+        run: |
+          npm ci --prefix tests/avr --ignore-scripts --no-audit --no-fund
+          bash scripts/check-arduino.sh --simulate
 
       - name: Build the console, Debian and matching kernel, then test in QEMU
         id: images

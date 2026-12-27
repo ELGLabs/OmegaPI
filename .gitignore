@@ -19,3 +19,5 @@ __pycache__/
 /scripts/hold_menu.py
 /docs/local-board.vi.md
 .ruff_cache/
+
+/tests/avr/node_modules/

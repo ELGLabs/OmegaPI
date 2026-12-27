@@ -97,6 +97,17 @@ Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/Om
 9. [qemu-disk.py](../tests/qemu-disk.py) checks a mismatched UUID and boots a disposable copy of the USB root twice. It verifies password, file, SSH host key and AP profile persistence, including removal of a profile. A virtual USB stick must mount under `/mnt` with an unchanged digest, then accept an explicit write on the second boot. A virtual Ethernet pair checks temporary and saved host modes. The guest also disables time synchronization, restarts and enables it again. Only the pristine image with a locked account is packaged.
 10. Pushes to `main` that affect the build and manual dispatches publish artifacts. Pull requests build and test without publishing. Source bundles are uploaded before binary artifacts. The workflow requires no repository secrets, has no release permission and never connects to physical hardware.
 
+### Dock regression checks
+
+The kernel build runs [check-pinmux.py](../tests/check-pinmux.py) on the compiled DTB. It compares pin numbers, mode names, register fields and default states with the CLI and verifies that the hardware groups do not overlap. To rerun it on a v0.6.0 or newer boot kit, install `device-tree-compiler` and run `python3 tests/check-pinmux.py out/omega2s-128.dtb`.
+
+To exercise the optional Arduino sketch without a physical Dock, use Node.js 20.19 or later and install `arduino-core-avr`, `gcc-avr`, `binutils-avr` and `avr-libc` on Debian or Ubuntu. The simulation sends UART frames to the compiled program, checks the GPIO and ADC results and samples six PWM outputs. No firmware is uploaded.
+
+```sh
+npm ci --prefix tests/avr --ignore-scripts --no-audit --no-fund
+bash scripts/check-arduino.sh --simulate
+```
+
 ## Files worth changing
 
 | Goal | File |

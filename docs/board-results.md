@@ -6,9 +6,27 @@ These observations apply to one MT7688 module with a 128 MiB RAM / 32 MiB NOR co
 
 We updated an existing v0.5.0 installation over CH340 with the [offline installer](console.md#update-a-persistent-card). The host and board agreed on the 1,815,312-byte package digest. The installer backed up changed application files. Its post-checks found the same SSH and AP processes, certificate, wireless profiles and workspace contents. The Wi-Fi scan through the installed console returned two networks.
 
-The [GPIO Tool](docks.md) backend on Debian 12.15 reported nine profiles and the Arduino Dock 2 map with GPIO18 next to ground. GPIO19 and the ISP signals were excluded from regular outputs. The older installed kernel reported PWM0 on GPIO18 and UART1/2 in serial mode. The inspection left GPIO lines free. The current sketch was left in place.
+### Physical test on Arduino Dock 2
 
-The Linux 7.4 simulator checked GPIO ownership, active-low RGB, the Power Dock 2 indicator command and a read-only ISP model. The optional ATmega328P sketch was compiled and tested against a simulated serial peer. Physical Expansion Dock RGB, battery readings, external wiring and ATmega pin levels require separate bench tests.
+The [GPIO Tool](docks.md) backend reported nine profiles and the correct ground contact beside GPIO18. The profile excluded GPIO19 and the ISP signals from general outputs. On the original kernel, GPIO0–3 each read back low and high through the CLI and returned to input. GPIO18 started in PWM mode.
+
+For a one-time trial, we built [the v0.6.0 kernel source](https://github.com/ELGLabs/linux/commit/faea73c74a702f065f3761fe9ad72744c3bf44bb) against the existing card's `bbdfc2e558a56b07` carrier. U-Boot received 4,339,102 bytes over UART without retries and verified CRC32 `6b4d9de7`. Linux 7.4 started Debian 12.15 with SysV init as PID 1 and the existing writable root on `/dev/mmcblk0p2`. The boot check reported 22.07 seconds after kernel launch. This excludes the nine-minute UART transfer.
+
+| Check | Observed on this board |
+| --- | --- |
+| Pin controller | Ten groups advertised 25 states in total. GPIO18 and GPIO19 started in GPIO mode. |
+| GPIO18 / PWM0 | Low, high and low read back correctly. PWM0 reported 1 kHz and 25% duty. The CLI rejected switching with an active GPIO or PWM owner. |
+| I²C, SPI CS1, UART1 and UART2 | GPIO4/5, 6, 45/46 and 20/21 switched to input, returned a value, released and switched back. Shared ATmega outputs were left undriven by the Omega. |
+| I²S and UART2 | The I²S group accepted I²S and PCM. UART2 accepted GPIO and PWM23. All tested groups returned to their boot modes. |
+| End state | No exported GPIOs or PWM channels. AP, web and SSH were available. The ATmega sketch, SD boot files and SPI NOR were left in place. |
+
+**Next power cycle** loads the original paired kernel. The v0.6.0 web and CLI update persists. The public v0.6.0 card uses a different carrier ID. Its full boot pair still needs a physical cold boot.
+
+### Emulation and limits
+
+The Linux 7.4 simulator checked GPIO ownership, active-low RGB, the Power Dock 2 indicator command and a read-only ISP model. Android 16 WebView showed the Vietnamese Dock selector, the two ground contacts on Power Dock and the output confirmation dialog. The 16 MHz ATmega328P sketch was compiled and run in AVR8js 0.21.2. Digital I/O on D2–D13 and A0–A3, four simulated ADC inputs and three PWM duties on D3, D5, D6, D9, D10 and D11 passed. Another simulator, simavr, agreed on digital and ADC tests but did not reproduce all six PWM waveforms.
+
+No meter, oscilloscope, attached sensor or second physical Dock was used. Electrical levels, waveform accuracy, external bus transactions and battery measurements require separate bench tests.
 
 ## Console v0.5.0 on a Persistent card
 

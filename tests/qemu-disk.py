@@ -114,18 +114,25 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
     ) as guest:
         buf = bytearray()
         start = 0
-        end = time.monotonic() + 300
+        # Boot and first login have a separate budget from the many
+        # sequential network and persistence checks on a shared runner.
+        boot_deadline = time.monotonic() + 300
+        check_number = 0
 
-        def expect(marker):
+        def expect(marker, *, deadline=boot_deadline):
             nonlocal start
             print(attempt, "Waiting for", marker, flush=True)
             while marker not in buf[start:]:
-                if (
-                    time.monotonic() > end
-                    or b"CHECK-FAILED\r" in buf[start:]
-                    or b"Kernel panic" in buf
-                    or b"OMEGAPI-ERROR" in buf
-                ):
+                if time.monotonic() >= deadline:
+                    phase = (
+                        f"check {check_number}" if check_number else "boot and login"
+                    )
+                    raise TimeoutError(
+                        f"{attempt}: {phase} timed out waiting for {marker!r}"
+                    )
+                if b"CHECK-FAILED\r" in buf[start:]:
+                    raise RuntimeError(f"{attempt}: guest check {check_number} failed")
+                if b"Kernel panic" in buf or b"OMEGAPI-ERROR" in buf:
                     raise RuntimeError(
                         f"Unexpected boot during {attempt}, awaiting {marker!r}"
                     )
@@ -149,8 +156,10 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
             guest.stdin.flush()
 
         def check(command):
+            nonlocal check_number
+            check_number += 1
             send(b"(" + command + b") && echo CHECK-'OK' || echo CHECK-'FAILED'")
-            expect(b"CHECK-OK\r")
+            expect(b"CHECK-OK\r", deadline=time.monotonic() + 180)
 
         def sign_in():
             first = attempt in ("initial", "sd-initial", "sd-ram", "mismatch")

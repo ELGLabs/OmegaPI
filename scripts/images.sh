@@ -5,6 +5,7 @@ cd /work
 mkdir -p /linux
 (cd /linux && bash /work/scripts/unpack-kernel.sh)
 bash scripts/kernel-image.sh
+python3 -B tests/check-pinmux.py out/omega2s-128.dtb
 bash scripts/build-receiver.sh
 bash scripts/nolibc.sh /work/out/sd-upload-rx /work/src/uart-rx.c
 if [[ ${SMOKE:-0} == 1 ]]; then

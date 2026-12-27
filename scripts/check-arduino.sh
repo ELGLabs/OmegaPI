@@ -3,6 +3,11 @@
 # Compile the optional sketch without opening a serial port or using AVRDUDE.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+[[ $# -le 1 ]] || exit 2
+case ${1:-} in
+    ""|--simulate) ;;
+    *) echo "Usage: $0 [--simulate]" >&2; exit 2 ;;
+esac
 core=/usr/share/arduino/hardware/arduino/avr
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -18,3 +23,7 @@ avr-g++ "${flags[@]}" -std=gnu++11 -fno-exceptions -Wall -Werror -x c++ \
     -c examples/OmegaDockGPIO/OmegaDockGPIO.ino -o "$tmp/sketch.o"
 avr-g++ -mmcu=atmega328p -Os -Wl,--gc-sections "$tmp/"*.o -o "$tmp/sketch.elf"
 avr-size --format=avr --mcu=atmega328p "$tmp/sketch.elf"
+if [[ ${1:-} == --simulate ]]; then
+    avr-objcopy -O binary -R .eeprom "$tmp/sketch.elf" "$tmp/sketch.bin"
+    node tests/avr/fixture.cjs "$tmp/sketch.bin"
+fi
