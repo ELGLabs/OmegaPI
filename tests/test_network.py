@@ -543,6 +543,61 @@ class Networks(unittest.TestCase):
             omega.wifi(omega.arguments("omega", ["wifi", "reload"]))
         stop.assert_not_called()
 
+    def test_pending_and_fallback_survive_a_new_web_session(self):
+        self.send("add", "Local", role="ap", password="ap-passphrase")
+        self.send("add", "Home", password="test-passphrase")
+        marker = omega.RUN / "wifi-pending"
+        self.assertEqual(marker.read_bytes(), b"")
+        self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+        with (
+            patch.object(omega, "start_ap") as ap,
+            patch.object(
+                omega, "start_client", side_effect=RuntimeError("offline")
+            ) as join,
+            patch.object(omega, "wait_for"),
+            patch.object(omega_network.subprocess, "run") as link,
+        ):
+            link.return_value.stdout = "Not connected.\n"
+            self.assertTrue(self.send("overview")["status"]["pending"])
+            omega.wifi(omega.arguments("omega", ["wifi", "boot"]))
+            ap.assert_called_once()
+            state = self.send("status")
+            self.assertTrue(state["stationFailed"])
+            self.assertTrue(state["pending"])
+            self.assertNotIn("passphrase", json.dumps(state))
+            join.side_effect = None
+            omega.wifi(omega.arguments("omega", ["wifi", "restore"]))
+            state = self.send("overview")["status"]
+            self.assertFalse(state["pending"])
+            self.assertFalse(state["stationFailed"])
+            with self.assertRaises(ValueError):
+                self.send("add", "Home", password="test-passphrase")
+            self.assertFalse(marker.exists())
+            omega.wifi(omega.arguments("omega", ["wifi", "forget", "station"]))
+            self.assertTrue(marker.exists())
+
+    def test_boot_does_not_mask_ap_failure(self):
+        self.send("add", "Local", role="ap", password="ap-passphrase")
+        self.send("add", "Home", password="test-passphrase")
+        with (
+            patch.object(omega, "start_ap", side_effect=RuntimeError("AP failed")),
+            patch.object(omega, "start_client", side_effect=RuntimeError("offline")),
+            patch.object(omega, "wait_for"),
+            self.assertRaisesRegex(RuntimeError, "AP failed"),
+        ):
+            omega.wifi(omega.arguments("omega", ["wifi", "boot"]))
+
+    def test_connect_save_keeps_router_selection(self):
+        selected = "02:00:00:00:00:ab"
+        self.send("add", "Home", password="test-passphrase", bssid=selected)
+        with (
+            patch.object(omega, "start_client") as join,
+            patch.object(omega, "password_key", return_value="b" * 64),
+        ):
+            omega.wifi(omega.arguments("omega", ["wifi", "connect", "Home", "--save"]))
+        self.assertEqual(join.call_args.args[0].bssid, selected)
+        self.assertEqual(omega.load_profile("station")[0].bssid, selected)
+
     def test_reload_restores_router_mode_with_active_ap(self):
         self.send("add", "Local", role="ap", password="ap-password")
         self.send("add", "Other", password="other-password")

@@ -157,7 +157,7 @@ wifi reload
 | `wireless.ap.hidden` or `wireless.@wifi-iface[0].hidden` | `0` or `1` |
 | `wireless.radio0.channel` | 1–11 when offline. The router controls the channel when joined. |
 | `wireless.sta.disabled` | `0` or `1` for the entire saved station list |
-| `wireless.radio0.disabled` | `1` suppresses both AP and station during restore. Use UART to set it back to `0`, commit and reload. |
+| `wireless.radio0.disabled` | `1` suppresses both AP and station. On the development branch, applying this to a running AP requires `omega wifi reload --allow-ap-stop` from UART. Use UART to set it back to `0`, commit and reload. |
 
 ### Local Onion calls on the development branch
 

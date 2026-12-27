@@ -848,6 +848,8 @@ def commit(hw, edits):
     }
     if preferences:
         omega_network.write_preferences(hw, {**saved, **preferences})
+        if STA in edits or RADIO in edits:
+            omega_network.flag(hw, "wifi-pending", True)
     if request or STA in edits or RADIO in edits:
         print(
             "Saved. Run wifi reload from UART to apply the network changes.",

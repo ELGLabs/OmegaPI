@@ -931,11 +931,24 @@ def uplink_status(hw, iface, connected):
         return {"route": None, "overlap": None, "routerAddress": None}
 
 
-def restore(hw, stations, ap):
+def flag(hw, name, enabled):
+    """Keep only empty markers in the private run directory, never a profile."""
+    if not hw.RUN.is_dir():
+        return
+    path = hw.RUN / name
+    if enabled:
+        path.touch(mode=0o600)
+    else:
+        path.unlink(missing_ok=True)
+
+
+def restore(hw, stations, ap, *, boot=False):
     """Keep AP recovery bounded even when many saved networks are absent."""
     config = preferences(hw)
     if config.get(RADIO_DISABLED) == "1":
         print("Saved radio setting is disabled. Enable it over UART.")
+        flag(hw, "station-failed", False)
+        flag(hw, "wifi-pending", False)
         return
     if config.get(STA_DISABLED) == "1" or wired_mode(hw) in ("client", "router"):
         stations = []
@@ -962,10 +975,17 @@ def restore(hw, stations, ap):
             break
         except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
             error = exc
+    flag(hw, "station-failed", error is not None)
     if ap:
         hw.start_ap(*ap)
     if error:
+        if boot and ap:
+            # start_ap finished, including local DHCP. A missing router must
+            # not make the first-boot monitor report a failed local network.
+            print("Router unavailable. Local Wi-Fi is ready.", file=sys.stderr)
+            return
         raise error
+    flag(hw, "wifi-pending", False)
 
 
 def manage(hw, req):
@@ -996,12 +1016,17 @@ def manage(hw, req):
         connected = bool(match or uplink == "lan0")
         routes = uplink_status(hw, uplink, connected)
         ap_config = hw.RUN / "hostapd.conf"
+        settings = preferences(hw) if persistent else {}
         active = None
         if name.is_file() and ap_config.is_file():
             active = re.search(r"^channel=(\d+)$", hw.read(ap_config), re.M)
         return {
             **routes,
             "persistent": persistent,
+            "pending": (hw.RUN / "wifi-pending").is_file(),
+            "stationFailed": not connected and (hw.RUN / "station-failed").is_file(),
+            "radioDisabled": settings.get(RADIO_DISABLED) == "1",
+            "stationDisabled": settings.get(STA_DISABLED) == "1",
             "station": decode_ssid(match[1]) if match else None,
             "signal": int(signal[1]) if signal else None,
             "sharing": (hw.RUN / "sharing.json").exists()
@@ -1045,6 +1070,7 @@ def manage(hw, req):
     if action not in ("list", "info"):
         with contextlib.redirect_stdout(sys.stderr):
             store(hw, role, changed)
+        flag(hw, "wifi-pending", True)
     return {"results": public(role, changed), "persistent": persistent}
 
 

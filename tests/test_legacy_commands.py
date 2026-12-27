@@ -79,9 +79,11 @@ class LegacyCommands(unittest.TestCase):
     def test_led_and_radio_restore(self):
         self.command("set", "system.@led[0].trigger=heartbeat")
         self.command("set", "wireless.sta.disabled=1")
+        self.assertFalse((omega.RUN / "wifi-pending").exists())
         with patch.object(omega, "run") as run:
             self.command("commit")
             run.assert_called_once_with("/usr/local/sbin/omega", "led", "heartbeat")
+        self.assertTrue((omega.RUN / "wifi-pending").is_file())
         self.assertEqual(self.command("get", "system.@led[0].sysfs"), "amber:system")
         with (
             patch.object(omega, "start_client") as station,

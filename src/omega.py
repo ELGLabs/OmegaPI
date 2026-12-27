@@ -998,6 +998,7 @@ def saved_wifi(args):
         for role in ROLES:
             if args.role in ("all", role):
                 profile_path(role).unlink(missing_ok=True)
+        omega_network.flag(sys.modules[__name__], "wifi-pending", True)
         print("Removed saved selection. Use disconnect to stop active sessions.")
         return
     # Validate both before starting either. Start the station first so the
@@ -1021,7 +1022,9 @@ def saved_wifi(args):
         except (OSError, RuntimeError, ValueError):
             # restore_wired reports an invalid saved mode after Wi-Fi comes up.
             pass
-    omega_network.restore(hw, stations, profiles["ap"])
+    omega_network.restore(
+        hw, stations, profiles["ap"], boot=getattr(args, "boot", False)
+    )
 
 
 def running(name, pid):
@@ -1375,11 +1378,17 @@ def wifi(args):
             check_storage()
             hw = sys.modules[__name__]
             if args.mode == "connect":
-                others = [
-                    p
-                    for p in omega_network.profiles(hw, "station")
-                    if p[0].ssid != args.ssid
-                ]
+                stations = omega_network.profiles(hw, "station")
+                others = [p for p in stations if p[0].ssid != args.ssid]
+                if args.bssid is None:
+                    args.bssid = next(
+                        (
+                            getattr(p, "bssid", None)
+                            for p, _ in stations
+                            if p.ssid == args.ssid
+                        ),
+                        None,
+                    )
                 if len(others) >= omega_network.LIMIT:
                     raise ValueError("Remove a station profile before saving another")
         key = password_key(args.ssid, args.password_stdin)
