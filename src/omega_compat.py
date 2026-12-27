@@ -254,7 +254,17 @@ def onion_wifi(hw, method, data):
         params = data.get("params", {})
         fields(
             params,
-            ("ap", "ssid", "password", "auth", "encr", "move", "channel", "hidden"),
+            (
+                "ap",
+                "ssid",
+                "password",
+                "auth",
+                "encr",
+                "move",
+                "channel",
+                "hidden",
+                "bssid",
+            ),
         )
         encoded = data.get("base64", False)
         if type(encoded) is not bool or type(params.get("ap", False)) is not bool:
@@ -273,7 +283,7 @@ def onion_wifi(hw, method, data):
             allowed = (
                 {"ssid", "password", "channel", "hidden"}
                 if role == "ap"
-                else {"ssid", "password"}
+                else {"ssid", "password", "bssid"}
             )
         if action == "priority":
             allowed = {"ssid", "move"}
@@ -284,7 +294,7 @@ def onion_wifi(hw, method, data):
                 continue
             if k not in allowed:
                 raise ValueError("Unexpected Wi-Fi parameter")
-            if k in ("ssid", "password"):
+            if k in ("ssid", "password", "bssid"):
                 if not isinstance(v, str):
                     raise ValueError("Expected a string")
                 if encoded:
@@ -292,9 +302,9 @@ def onion_wifi(hw, method, data):
                         v = base64.b64decode(v, validate=True).decode()
                     except ValueError:
                         raise ValueError("Invalid base64 text") from None
-            request[k] = v
+            request[k] = None if k == "bssid" and v == "auto" else v
         if action in ("add", "edit") and not any(
-            k in request for k in ("password", "channel", "hidden")
+            k in request for k in ("password", "channel", "hidden", "bssid")
         ):
             raise ValueError("Missing Wi-Fi changes")
     # The CLI owns the radio lock. Pass secrets only through its input stream.

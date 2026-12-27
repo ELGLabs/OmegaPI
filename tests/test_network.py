@@ -599,7 +599,7 @@ class Networks(unittest.TestCase):
             self.assertIsNone(self.send("status")["route"])
 
     def test_station_config_restricts_channels_and_dhcp_budget(self):
-        self.send("add", "First", password="example-network")
+        self.send("add", "First", password="example-network", bssid="02:00:00:00:00:af")
         station = omega.load_profile("station")
         with (
             patch.object(omega, "connected_channel", side_effect=[None, 6]),
@@ -613,3 +613,29 @@ class Networks(unittest.TestCase):
             (omega.RUN / "wpa_supplicant.conf").read_text(),
         )
         self.assertEqual(run.call_args_list[1].kwargs["timeout"], 22)
+        self.assertIn(
+            "    bssid=02:00:00:00:00:af\n",
+            (omega.RUN / "wpa_supplicant.conf").read_text(),
+        )
+
+    def test_bssid_persists_without_replacing_secret_or_order(self):
+        self.send("add", "One", password="example-network")
+        key = omega.load_profile("station")[1]
+        self.send("edit", "One", bssid="02:00:00:00:00:AF")
+        self.send("add", "Two", password="another-network")
+        self.send("priority", "Two", move="top")
+        self.assertEqual(self.send("list")["results"][1]["bssid"], "02:00:00:00:00:af")
+        self.send("remove", "Two")
+        self.assertEqual(omega.load_profile("station")[1], key)
+        for value in (
+            "",
+            "00:00:00:00:00:00",
+            "01:00:00:00:00:00",
+            "02:00:00:00:00:af\n",
+            0,
+        ):
+            with self.assertRaises(ValueError):
+                self.send("edit", "One", bssid=value)
+        self.send("edit", "One", bssid=None)
+        self.assertNotIn("bssid", self.send("list")["results"][0])
+        self.assertEqual(omega.load_profile("station")[1], key)

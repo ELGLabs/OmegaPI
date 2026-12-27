@@ -916,7 +916,7 @@ def profile_path(role):
 def parse_profile(role, data):
     setting = {"ap": "channel", "station": "no_dhcp"}[role]
     extras = {"disabled"} if role == "station" else {"hidden"}
-    optional = extras | ({"address"} if role == "ap" else set())
+    optional = extras | ({"address"} if role == "ap" else {"bssid"})
     if not isinstance(data, dict) or set(data) - optional != {"key", "ssid", setting}:
         raise ValueError("Invalid Wi-Fi profile")
     for flag in extras:
@@ -935,6 +935,8 @@ def parse_profile(role, data):
     flags = {k: True for k in extras if data.get(k)}
     if role == "ap" and "address" in data:
         flags["address"] = omega_network.ap_address(data["address"])
+    if role == "station" and "bssid" in data:
+        flags["bssid"] = omega_network.station_bssid(data["bssid"])
     return argparse.Namespace(ssid=data["ssid"], **{setting: value}, **flags), key
 
 
@@ -942,9 +944,15 @@ def save_profile(role, args, key):
     setting = {"ap": "channel", "station": "no_dhcp"}[role]
     data = {"ssid": args.ssid, "key": key, setting: getattr(args, setting)}
     flag = "disabled" if role == "station" else "hidden"
-    if getattr(args,flag,False):
+    if getattr(args, flag, False):
         data[flag] = True
-    if role == "ap" and getattr(args, "address", omega_network.DEFAULT_AP) != omega_network.DEFAULT_AP:
+    if role == "station" and getattr(args, "bssid", None):
+        data["bssid"] = omega_network.station_bssid(args.bssid)
+    if (
+        role == "ap"
+        and getattr(args, "address", omega_network.DEFAULT_AP)
+        != omega_network.DEFAULT_AP
+    ):
         data["address"] = args.address
     parse_profile(role, data)
     check_storage(create=True)
@@ -1264,6 +1272,9 @@ def start_client(args, key, *, deadline=None):
         raise RuntimeError("Stop current Wi-Fi sessions first")
     if not iface.exists():
         raise RuntimeError("No wlan0")
+    selection = ""
+    if getattr(args, "bssid", None):
+        selection = "    bssid=" + omega_network.station_bssid(args.bssid) + "\n"
     (RUN / "station").touch()
     try:
         conf = config(
@@ -1272,7 +1283,7 @@ def start_client(args, key, *, deadline=None):
 update_config=0
 network={{
     ssid={args.ssid.encode().hex()}
-    psk={key}
+{selection}    psk={key}
     proto=RSN
     key_mgmt=WPA-PSK
     pairwise=CCMP
@@ -1543,6 +1554,11 @@ def parser():
             )
         else:
             item.add_argument("--no-dhcp", action="store_true")
+            item.add_argument(
+                "--bssid",
+                type=omega_network.station_bssid,
+                help="Only connect to this access point",
+            )
     for mode in (
         "status",
         "ap-stop",
@@ -1579,7 +1595,7 @@ def arguments(program, argv):
     elif program == "power-dock":
         argv = ["dock", "battery", *argv]
     elif program == "omega2-ctrl":
-        if not argv or argv[0] != "gpiomux":
+        if not argv or argv[0] not in ("gpiomux", "pinmux"):
             raise ValueError("Usage: omega2-ctrl gpiomux get [group] | set group mode")
         argv = ["mux", *argv[1:]]
     elif program == "arduino-dock":

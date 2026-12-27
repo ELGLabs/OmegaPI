@@ -139,6 +139,17 @@ def active_address(hw):
     return ap_address(hw.read(path)) if path.is_file() else DEFAULT_AP
 
 
+def station_bssid(value):
+    """A station can follow the SSID or stay on one unicast access point."""
+    if not isinstance(value, str) or not re.fullmatch(
+        r"(?:[0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}", value
+    ):
+        raise ValueError("Use a six-byte BSSID such as 02:00:00:00:00:01")
+    if int(value[:2], 16) & 1 or value == "00:00:00:00:00:00":
+        raise ValueError("Use a unicast BSSID")
+    return value.lower()
+
+
 def ap_subnet(hw):
     return ipaddress.ip_network(active_address(hw) + "/24", strict=False)
 
@@ -579,6 +590,7 @@ def store(hw, role, entries):
             no_dhcp=p.no_dhcp,
             key=k,
             **({"disabled": True} if getattr(p, "disabled", False) else {}),
+            **({"bssid": p.bssid} if getattr(p, "bssid", None) else {}),
         )
         for p, k in entries
     ]
@@ -587,7 +599,9 @@ def store(hw, role, entries):
     with tempfile.NamedTemporaryFile("w", dir=hw.PROFILES, delete=False) as f:
         temp = Path(f.name)
         try:
-            json.dump(items, f)
+            # A twelve-entry list of escaped UTF-8 SSIDs can exceed the
+            # reader's size limit. Keep the on-disk representation bounded.
+            json.dump(items, f, ensure_ascii=False, separators=(",", ":"))
             f.flush()
             os.fsync(f.fileno())
             os.replace(temp, path)
@@ -769,6 +783,7 @@ def public(role, entries):
             ssid=p.ssid,
             encryption="psk2",
             enabled=not getattr(p, "disabled", False),
+            **({"bssid": p.bssid} if getattr(p, "bssid", None) else {}),
             priority=i + 1,
             **(
                 {
@@ -786,6 +801,8 @@ def public(role, entries):
 
 def update(hw, req, entries):
     role, action = req["role"], req["action"]
+    if "bssid" in req and (role != "station" or action not in ("add", "edit", "set")):
+        raise ValueError("A BSSID belongs to a saved station")
     name = req.get("ssid", "")
     found = next((i for i, (p, _) in enumerate(entries) if p.ssid == name), None)
     if action == "list":
@@ -856,9 +873,13 @@ def update(hw, req, entries):
                 key,
             )
         else:
+            bssid = req.get("bssid", getattr(old[0], "bssid", None) if old else None)
+            if bssid is not None:
+                bssid = station_bssid(bssid)
             item = (
                 argparse.Namespace(
                     ssid=name,
+                    bssid=bssid,
                     no_dhcp=old[0].no_dhcp if old else False,
                     disabled=getattr(old[0], "disabled", False) if old else False,
                 ),
