@@ -223,6 +223,7 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
                     check(b"echo persisted >/root/card-check && sync")
                 elif attempt == "sd-repeat":
                     check(b"grep -qx persisted /root/card-check && test ! -e /etc/omegapi-first-login")
+                    check(b"block info /dev/sda2 | grep -F '/dev/sda2:'")
                 elif attempt == "initial":
                     check(b"echo persisted >/root/lab-check")
                     check(

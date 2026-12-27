@@ -150,6 +150,7 @@ wifi reload
 | Writable field | Values |
 | --- | --- |
 | `system.@system[0].hostname` | One DNS label, up to 63 characters |
+| `system.@system[0].zonename` | An IANA zone from `onion time list` on the development branch |
 | `system.ntp.enabled` | `0` or `1` on a full image. Changes both the running client and the SysV startup setting. The bundled service is a client only. |
 | `system.@led[0].trigger` | `default-on`, `none`, `heartbeat`, `timer` |
 | `network.wlan.ipaddr` | `192.168.N.1`, with N from 0 to 255 |
@@ -159,6 +160,10 @@ wifi reload
 | `wireless.radio0.disabled` | `1` suppresses both AP and station during restore. Use UART to set it back to `0`, commit and reload. |
 
 ### Local Onion calls on the development branch
+
+Onion Wi-Fi scripts can enumerate saved stations starting at `uci get 'wireless.@wifi-config[0].ssid'`. Each entry exposes the SSID, encryption, disabled flag and optional BSSID. Use `wireless.client` or `wireless.@wifi-iface[1]` for the preferred enabled station. The active connection may differ. Check `wifi status` to see which router is in use. Passphrases and keys are omitted. The radio aliases `wireless.ra0` and `wireless.radio0` refer to the same device.
+
+Use `block info` or `block info /dev/mmcblk0p2` to list partition information. This read-only command uses Debian's `lsblk` and never mounts or formats storage. Use `urlencode 'Omega 2+'` and `urldecode 'Omega%202%2B'` for the [Onion URL helpers](https://github.com/OnionIoT/url-enc-dec/tree/83cae01be739ebe22a30ffdd0e39842ba53301f2). A literal plus stays a plus when decoded.
 
 Run `ubus -v list onion` for the implemented methods. The [original Onion interface](https://github.com/OnionIoT/onion-ubus/tree/3ee5b5af0131b1d97f94c3e169667e4ef5d90ced) uses JSON arguments. These local examples leave pin directions and saved settings unchanged.
 

@@ -47,6 +47,8 @@ NEW_ALIASES = {
 ALIASES.update(NEW_ALIASES)
 DOCK_ALIASES = {"expled": "omega", "power-dock": "omega"}
 ALIASES.update(DOCK_ALIASES)
+UTILITY_ALIASES = {name: "omega-compat" for name in ("block", "urlencode", "urldecode")}
+ALIASES.update(UTILITY_ALIASES)
 # Shipped as part of the base OS since v0.2. Only replace stock files.
 STOCK_MODULES = {
     HW.parent
@@ -226,7 +228,12 @@ def existing_install(files, root=Path("/"), base=BASE):
             )
             if digest(src) == known[rel]:
                 continue
-        elif not fresh and src.is_symlink() and rel.name not in new_links:
+        elif (
+            not fresh
+            and src.is_symlink()
+            and rel.name not in new_links
+            and rel.name not in UTILITY_ALIASES
+        ):
             require(
                 dst.is_symlink() and os.readlink(dst) == os.readlink(src),
                 f"Unexpected command link: {dst}",

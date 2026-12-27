@@ -226,3 +226,77 @@ class LegacyCommands(unittest.TestCase):
             with self.assertRaises(OSError):
                 networks.install_console(omega)
             self.assertEqual(self.command("get", "onion.console.install"), "2")
+
+    def test_station_indexes_aliases_and_preferred_profile(self):
+        networks.manage(
+            omega,
+            dict(
+                action="add",
+                role="station",
+                ssid="Second",
+                password="sample-only",
+                bssid="02:00:00:00:00:aa",
+            ),
+        )
+        self.assertEqual(self.command("get", "wireless.@wifi-config[0]"), "wifi-config")
+        self.assertEqual(self.command("get", "wireless.@wifi-config[0].ssid"), "Other")
+        self.assertEqual(
+            self.command("get", "wireless.@wifi-config[1].bssid"), "02:00:00:00:00:aa"
+        )
+        networks.manage(omega, dict(action="disable", role="station", ssid="Other"))
+        self.assertEqual(self.command("get", "wireless.@wifi-config[0].disabled"), "1")
+        self.assertEqual(self.command("get", "wireless.client.ssid"), "Second")
+        self.assertEqual(self.command("get", "wireless.@wifi-iface[1].ssid"), "Second")
+        self.assertEqual(self.command("get", "wireless.ra0.channel"), "6")
+        self.assertEqual(self.command("get", "network.wlan.netmask"), "255.255.255.0")
+        self.assertEqual(self.command("get", "network.wwan.ifname"), "wlan0")
+        self.assertEqual(self.command("get", "wireless.ap"), "wifi-iface")
+        self.command("set", "wireless.client.disabled=1")
+        self.assertEqual(self.command("get", "wireless.sta.disabled"), "1")
+        self.assertNotIn("key=", self.command("show", "wireless"))
+        self.assertNotIn("sample-only", self.command("show", "wireless"))
+
+    def test_named_system_zone_is_validated_and_committed(self):
+        with self.assertRaises(ValueError):
+            self.command("set", "system.system.zonename=unknown")
+        self.command("set", "system.system.zonename=Asia/Ho_Chi_Minh")
+        self.assertEqual(self.command("get", compat.ZONE), "Asia/Ho_Chi_Minh")
+        with patch.object(omega, "run") as run:
+            self.command("commit", "system")
+        run.assert_called_once_with(
+            "/usr/local/sbin/onion", "time", "set", "Asia/Ho_Chi_Minh"
+        )
+
+    def test_block_info_only_formats_real_partition_rows(self):
+        rows = [
+            dict(name="/dev/mmcblk0p2", type="part", fstype="ext4", mountpoint="/"),
+            dict(
+                name="/dev/sda1",
+                type="part",
+                fstype="vfat",
+                label="Data",
+                mountpoint="/mnt/sda1",
+            ),
+            dict(name="/dev/loop0", type="loop", fstype="squashfs"),
+        ]
+        with (
+            patch.object(omega, "run") as run,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            run.return_value.stdout = json.dumps(dict(blockdevices=rows))
+            compat.block_info(omega, ["info"])
+            self.assertIn('/dev/mmcblk0p2: MOUNT="/" TYPE="ext4"', output.getvalue())
+            self.assertIn('/dev/sda1: LABEL="Data"', output.getvalue())
+            self.assertNotIn("loop", output.getvalue())
+            with self.assertRaises(ValueError):
+                compat.block_info(omega, ["mount"])
+            with self.assertRaises(ValueError):
+                compat.block_info(omega, ["info", "/dev/sda2"])
+
+    def test_url_tools_preserve_plus_signs_and_unicode(self):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            compat.main("urlencode", ["A + Đ/"])
+            compat.main("urldecode", ["A%20+%20%C4%90%2F"])
+        self.assertEqual(
+            output.getvalue().splitlines(), ["A%20%2B%20%C4%90%2F", "A + Đ/"]
+        )

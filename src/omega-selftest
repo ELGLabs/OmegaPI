@@ -27,6 +27,9 @@ omega --help >/dev/null
 omega dock info --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["id"] in d["names"] and not set(d["pins"]) & set(map(int,d["reserved"]))'
 omega-usb list >/dev/null
 console-install-tool --check
+test "$(urlencode 'Omega 2+')" = 'Omega%202%2B'
+test "$(urldecode 'Omega%202%2B')" = 'Omega 2+'
+block info >/dev/null
 oupgrade --help >/dev/null
 omega-softpwm --help >/dev/null
 uci get 'system.@led[0].sysfs' | grep -Fxq amber:system

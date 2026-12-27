@@ -15,6 +15,7 @@ import socket
 import subprocess
 import sys
 import time
+import urllib.parse
 from pathlib import Path
 
 import omega_network
@@ -39,6 +40,8 @@ PENDING = "uci-pending.json"
 NTP = "system.ntp.enabled"
 CHRONY = Path("/etc/chrony/conf.d/omegapi.conf")
 RUNLEVEL = Path("/etc/rc2.d")
+ZONE = "system.@system[0].zonename"
+TIMEZONE = Path("/etc/timezone")
 
 
 SERVICES = {
@@ -651,14 +654,28 @@ def ubus(hw, argv):
 
 
 def canonical(key):
-    return (
-        key.replace("wireless.ap.", AP + ".", 1)
-        if key.startswith("wireless.ap.")
-        else key
-    )
+    for alias, section in (
+        ("wireless.ap", AP),
+        ("wireless.ra0", "wireless.radio0"),
+        ("wireless.client", "wireless.sta"),
+        ("wireless.@wifi-iface[1]", "wireless.sta"),
+        ("system.system", "system.@system[0]"),
+    ):
+        if key == alias or key.startswith(alias + "."):
+            return section + key[len(alias) :]
+    return key
 
 
 def validate(hw, key, value):
+    if key == ZONE:
+        from zoneinfo import available_timezones
+
+        if (
+            re.fullmatch(r"[A-Za-z0-9_+/-]{1,96}", value)
+            and value in available_timezones()
+        ):
+            return value
+        raise ValueError("Choose an IANA time zone from onion time list")
     if key == ADDRESS:
         return omega_network.ap_address(value)
     if (key == SETUP and value == "1") or (key == INSTALL and value in ("1", "2")):
@@ -679,9 +696,7 @@ def validate(hw, key, value):
     ):
         return value
     if key.endswith((".key", ".ssid", ".password")):
-        raise ValueError(
-            "Use wifisetup -ap edit -ssid NAME and enter the passphrase at the prompt"
-        )
+        raise ValueError("Use wifisetup and enter the passphrase at the prompt")
     raise ValueError(
         "Unsupported setting or value. Run uci show to inspect this Debian port."
     )
@@ -699,9 +714,20 @@ def read_options(hw):
         LED: "default-on",
         "wireless.radio0": "wifi-device",
         "wireless.sta": "wifi-iface",
+        "wireless.sta.mode": "sta",
+        "wireless.sta.network": "wwan",
+        "wireless.sta.device": "radio0",
         RADIO: "0",
         STA: "0",
         "network.wlan": "interface",
+        "network.wlan.proto": "static",
+        "network.wlan.netmask": "255.255.255.0",
+        "network.wlan.ifname": "ap0",
+        "network.wwan": "interface",
+        "network.wwan.proto": "dhcp",
+        "network.wwan.ifname": "wlan0",
+        "network.wan": "interface",
+        "network.wan.ifname": "lan0",
         ADDRESS: omega_network.active_address(hw),
     }
     if "Debian ext4 persistent root" in hw.read(hw.ORIGIN).splitlines():
@@ -710,6 +736,12 @@ def read_options(hw):
         data.update(
             {k: settings[k] for k in (RADIO, STA, LED, SETUP, INSTALL) if k in settings}
         )
+    if TIMEZONE.is_file():
+        data[ZONE] = hw.read(TIMEZONE)
+    version = omega_network.CONSOLE_ROOT / "VERSION"
+    if version.is_file():
+        data["onion.@onion[0]"] = "onion"
+        data["onion.@onion[0].version"] = hw.read(version)
     if CHRONY.is_file():
         data["system.ntp"] = "timeserver"
         data[NTP] = "1" if any(RUNLEVEL.glob("S*chrony")) else "0"
@@ -721,6 +753,8 @@ def read_options(hw):
             {
                 AP: "wifi-iface",
                 AP + ".mode": "ap",
+                AP + ".network": "wlan",
+                AP + ".device": "radio0",
                 AP + ".ssid": profile["ssid"],
                 AP + ".encryption": "psk2",
                 AP + ".hidden": str(int(profile["hidden"])),
@@ -728,6 +762,23 @@ def read_options(hw):
                 ADDRESS: profile["address"],
             }
         )
+    stations = omega_network.manage(hw, {"role": "station", "action": "list"})[
+        "results"
+    ]
+    for index, entry in enumerate(stations):
+        section = f"wireless.@wifi-config[{index}]"
+        data[section] = "wifi-config"
+        data[section + ".ssid"] = entry["ssid"]
+        data[section + ".encryption"] = entry["encryption"]
+        data[section + ".disabled"] = str(int(not entry["enabled"]))
+        if "bssid" in entry:
+            data[section + ".bssid"] = entry["bssid"]
+    preferred = next((item for item in stations if item["enabled"]), None)
+    if preferred:
+        data["wireless.sta.ssid"] = preferred["ssid"]
+        data["wireless.sta.encryption"] = preferred["encryption"]
+        if not preferred["dhcp"]:
+            data["network.wwan.proto"] = "none"
     return data
 
 
@@ -788,6 +839,8 @@ def commit(hw, edits):
             raise
     if HOST in edits:
         hw.run("/usr/local/sbin/onion", "hostname", "set", edits[HOST])
+    if ZONE in edits:
+        hw.run("/usr/local/sbin/onion", "time", "set", edits[ZONE])
     if LED in edits:
         hw.run("/usr/local/sbin/omega", "led", TRIGGERS[edits[LED]])
     preferences = {
@@ -846,11 +899,63 @@ def uci(hw, argv):
         print(f"{key}={shlex.quote(value)}")
 
 
+def block_info(hw, argv):
+    """List physical SD and USB partitions without mounting anything."""
+    if len(argv) not in (1, 2) or argv[0] != "info":
+        raise ValueError("Usage: block info [/dev/mmcblk0p2]")
+    selected = argv[1] if len(argv) == 2 else None
+    raw = hw.run(
+        "lsblk",
+        "--json",
+        "--list",
+        "--paths",
+        "--output",
+        "NAME,TYPE,FSTYPE,UUID,LABEL,MOUNTPOINT",
+        capture_output=True,
+        text=True,
+        timeout=10,
+    ).stdout
+    entries = json.loads(raw)["blockdevices"]
+    found = False
+    for row in entries:
+        name = row["name"]
+        if row["type"] != "part" or not re.fullmatch(
+            r"/dev/(?:mmcblk\d+p|sd[a-z]{1,2})[1-9][0-9]*", name
+        ):
+            continue
+        if selected and name != selected:
+            continue
+        values = [
+            f"{field}={json.dumps(row[key], ensure_ascii=False)}"
+            for field, key in (
+                ("UUID", "uuid"),
+                ("LABEL", "label"),
+                ("MOUNT", "mountpoint"),
+                ("TYPE", "fstype"),
+            )
+            if row.get(key)
+        ]
+        print(name + ":", *values)
+        found = True
+    if selected and not found:
+        raise ValueError("No matching partition")
+
+
 def main(program, argv):
+    if program in ("urlencode", "urldecode"):
+        if len(argv) != 1:
+            raise ValueError(f"Usage: {program} STRING")
+        if program == "urlencode":
+            print(urllib.parse.quote(argv[0], safe=""))
+        else:
+            print(urllib.parse.unquote(argv[0], errors="strict"))
+        return
     import omegapi_hw as hw
 
     if program == "ubus":
         return ubus(hw, argv)
+    if program == "block":
+        return block_info(hw, argv)
     if os.geteuid():
         raise ValueError("Run uci as root")
     os.umask(0o077)
