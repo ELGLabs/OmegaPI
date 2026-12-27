@@ -142,6 +142,8 @@ Each rollback uses the bundle you most recently installed. It checks the current
 
 ### Use the Mac updater
 
+For a new development build, extract **OmegaPI-update.zip** from the **OmegaPI-boot-kit** Actions artifact. Check its SHA-256 against the run summary. Open the extracted folder, [read the short guide](update.md) and continue at step 2 below. For older builds use step 1.
+
 1. [Download the helper](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip) and extract it. Place `OmegaPI-console.tar.xz` and `SHA256SUMS` from the **same trusted build** beside **Update OmegaPI.command**. Use Python 3.9 or newer. The helper needs 48 MiB free on the card.
 2. Join the Omega Wi-Fi. First connect with [SSH](install.md#first-boot) and compare the host key through UART. Close SSH. The updater refuses unknown or changed host keys.
 3. Open **Update OmegaPI.command**. Choose **1** to check the card. Enter the board password only in OpenSSH. The check stages the verified archive temporarily and leaves the installed files and services alone.

@@ -77,6 +77,7 @@ Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/Om
 | `debian12-mipsel.sqfs` | Compressed root filesystem used by the board |
 | `debian12-mipsel.tar.xz` | Same filesystem for extraction, inspection or customization |
 | `OmegaPI-console.tar.xz` | In-place console and command update with its installer and packages |
+| `OmegaPI-update.zip` | [Mac and Linux updater](update.md) with the same console archive, verification data and a bilingual guide |
 | `debian-usb.ext4.xz`, `debian12-<id>.sqfs.root` | Optional USB partition image and matching SD selector |
 | `omega2s-7.4-ram.uImage` | Legacy U-Boot RAM image with built-in device tree and initramfs |
 | `omega2s-128.dtb`, `linux-7.4-omega.config` | Board device tree and kernel configuration |

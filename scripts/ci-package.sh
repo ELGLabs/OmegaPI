@@ -40,6 +40,8 @@ for dir in dist/images dist/sources; do
     cp "$workdir/build/firmware/LICENSE" "$dir/LICENSE.ralink"
 done
 (cd dist/images && shasum -a 256 REVISION LICENSE LICENSE.ralink THIRD_PARTY.md >>SHA256SUMS && shasum -a 256 -c SHA256SUMS)
+python3 -B scripts/package-update.py dist/images >>dist/images/SHA256SUMS
+unzip -tq dist/images/OmegaPI-update.zip
 # Recheck the packaged image set, including its optional USB selector.
 python3 "$workdir/scripts/check-artifacts.py" dist/images
 (cd dist/sources && shasum -a 256 -- * > SHA256SUMS && shasum -a 256 -c SHA256SUMS)
