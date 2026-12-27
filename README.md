@@ -8,7 +8,7 @@ Debian 12 Bookworm (`mipsel`) and [Linux 7.4](https://github.com/ELGLabs/linux/t
 2. [Try Debian over USB serial](docs/install.md#try-debian-over-uart). This leaves the original bootloader in place.
 3. Optional — [Install U-Boot for automatic startup](docs/install.md#install-u-boot-with-web-recovery). Requires wired Ethernet and a way to recover the flash.
 
-**[Download v0.4.2](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.4.2)** · [Persistent card](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.2/OmegaPI-persistent.img.zip) · [RAM card](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.2/OmegaPI-ram.img.zip) · [U-Boot](https://github.com/ELGLabs/OmegaPI/releases/download/v0.4.2/OmegaPI-uboot.zip)
+**[Download v0.5.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.5.0)** · [Persistent card](https://github.com/ELGLabs/OmegaPI/releases/download/v0.5.0/OmegaPI-persistent.img.zip) · [RAM card](https://github.com/ELGLabs/OmegaPI/releases/download/v0.5.0/OmegaPI-ram.img.zip) · [U-Boot](https://github.com/ELGLabs/OmegaPI/releases/download/v0.5.0/OmegaPI-uboot.zip)
 
 Keep the bootloader and card from the same release. An older bootloader can start OpenWrt with a new card.
 
@@ -18,7 +18,7 @@ Join **`Omega-XXXX`** with **`12345678`**. Run `ssh root@192.168.3.1` and enter 
 
 **Change both public passwords immediately.** Follow the root password prompts, reconnect, then run `omega wifi passwd`. Use the Persistent card to keep your changes.
 
-Open the [web console](docs/console.md) at **https://192.168.3.1/** after setting your password. Use [Wi-Fi](docs/console.md#share-your-routers-internet-connection) to share your router’s connection. Already on v0.3 or v0.4.1 Persistent? [Update in place](docs/console.md#update-a-persistent-card).
+Open the [web console](docs/console.md) at **https://192.168.3.1/** after setting your password. Use [Wi-Fi](docs/console.md#share-your-routers-internet-connection) to share your router’s connection. Already on v0.3.0, v0.4.1 or v0.4.2 Persistent? [Update in place](docs/console.md#update-a-persistent-card).
 
 ## Documentation
 

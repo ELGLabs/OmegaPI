@@ -75,10 +75,19 @@ else
 fi
 console_note=''
 if [[ "$tag" != v0.1.0 ]]; then
-    console_note="**Web console** — After changing the root password, run \`omega-web fingerprint\` in SSH and compare the certificate at https://192.168.3.1/. [Wi-Fi sharing, Terminal, Files and an in-place update for v0.3.0 and v0.4.1](https://github.com/$GH_REPO/blob/$tag/docs/console.md)."
+    console_note="**Web console** — After changing the root password, run \`omega-web fingerprint\` in SSH and compare the certificate at https://192.168.3.1/. [Wi-Fi sharing, Terminal and Files](https://github.com/$GH_REPO/blob/$tag/docs/console.md)."
 fi
 guide="https://github.com/$GH_REPO/blob/$docs_ref/docs/install.md"
 download="https://github.com/$GH_REPO/releases/download/$tag"
+if [[ "$tag" == v0.5.0 ]]; then
+    console_note="$console_note
+
+### Already running OmegaPI?
+
+Use [the console update]($download/OmegaPI-console.tar.xz) on stock v0.3.0, v0.4.1 or v0.4.2 Persistent cards. [Follow the in-place instructions](https://github.com/$GH_REPO/blob/$tag/docs/console.md#update-a-persistent-card). This keeps the card, kernel and bootloader together.
+
+The bilingual desktop includes 20 local apps, mobile keyboard fixes, a tabbed editor, Wi-Fi sharing and hardware controls. The full image also includes the updated 1-Wire kernel driver, mDNS, cron, network time, MQTT and read-only USB data mounts. See the [Onion 0.3.4 compatibility guide](https://github.com/$GH_REPO/blob/$tag/docs/onion-0.3.4.md)."
+fi
 cat >release-notes.md <<EOF
 Debian 12 Bookworm with Linux 7.4 for the **Omega2+ and Omega2S+** (128 MiB RAM, 32 MiB flash).
 
