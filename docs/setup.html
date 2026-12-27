@@ -1,0 +1,314 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OmegaPI · Set up Debian</title>
+<style>
+:root{--ink:#231d44;--muted:#5e5874;--line:#dedced;--soft:#f4f3fc;--accent:#5739c8;--dark:#211946;--pink:#ffbddc;
+font:500 1rem/1.6 system-ui,sans-serif;color:var(--ink);background:#faf9ff;scrollbar-color:#9484c7 var(--soft)}
+*{box-sizing:border-box}
+body,h1,h2,p,ol,fieldset{margin:0}
+::selection{color:var(--dark);background:var(--pink)}
+header{background:var(--dark);color:white}
+.wrap{width:min(100% - 48px,1040px);margin:auto}
+header div{display:flex;gap:12px;align-items:center;min-height:74px}
+.brand{display:flex;align-items:center;gap:10px;font-size:1.35rem;font-weight:800;letter-spacing:-.03em}
+.brand svg{width:34px;height:34px}
+header small{color:#d9d3fb;font-variant-numeric:tabular-nums}
+a{color:var(--accent);text-underline-offset:4px;text-decoration-thickness:1px;overflow-wrap:anywhere}
+a:hover{text-decoration-thickness:2px}
+button,input,select{font:inherit;accent-color:var(--accent);color:inherit}
+button,select,.button,summary,input[type=file]::file-selector-button{cursor:pointer}
+a,button,summary,select,input{touch-action:manipulation}
+:focus-visible{outline:3px solid #9964e2;outline-offset:4px}
+h1:focus{outline:none}
+button,.button,select{background:white;border:1px solid #b5abc9;min-height:46px;border-radius:9px;padding:10px 18px;font-weight:650;line-height:1.4}
+button:hover,select:hover{border-color:var(--accent);background:var(--soft)}
+button:disabled{opacity:.46;cursor:default}
+.primary,.button{background:var(--accent);color:white;border-color:var(--accent);text-decoration:none}
+.primary:enabled:hover,.button:hover{background:#4028a1;color:white}
+.button{display:inline-block;text-align:center}
+header button{margin-left:auto;border-color:#8277ae;color:white;background:transparent;padding:7px 14px}
+header button:hover{color:var(--ink)}
+main.wrap{display:grid;grid-template-columns:200px minmax(0,1fr);gap:clamp(25px,6vw,90px);padding-block:clamp(34px,7vh,75px)}
+nav ol{list-style:none;padding:0;display:grid;gap:1.2rem;position:relative}
+nav ol::before{content:"";position:absolute;inset:15px auto 15px 15px;width:2px;background:var(--line);z-index:-1}
+nav li{display:flex;align-items:center;gap:12px;color:var(--muted);font-size:.94rem;line-height:1.35}
+nav span{border-radius:50%;height:32px;flex:0 0 32px;display:grid;place-items:center;background:#faf9ff;border:2px solid var(--line);font-weight:700;font-variant-numeric:tabular-nums}
+[aria-current=step]{color:var(--accent);font-weight:750}
+[aria-current=step] span{background:var(--accent);color:white;border-color:var(--accent)}
+.done span{color:var(--accent);border-color:var(--accent);background:var(--soft)}
+article{min-width:0;max-width:690px}
+h1{font-size:clamp(1.8rem,4vw,2.6rem);letter-spacing:-.035em;line-height:1.18;text-wrap:balance}
+h2,legend{font-size:1.08rem;font-weight:730;line-height:1.45;margin-top:1.65rem;padding:0}
+p,li+li{margin-top:10px}
+nav li+li{margin-top:0}
+p{max-width:68ch}
+.intro{color:var(--muted);font-size:1.05rem;margin:14px 0 28px}
+fieldset{border:none;min-width:0;padding:0;margin-top:25px}
+.choice{display:flex;gap:13px;align-items:flex-start;padding:15px 16px;margin:10px 0 0;background:white;border:1px solid #c4bdd6;border-radius:12px;cursor:pointer}
+.choice:hover{border-color:var(--accent)}
+.choice:has(:checked){border-color:var(--accent);background:#f3f0ff;box-shadow:inset 0 0 0 1px var(--accent)}
+.choice input{margin:4px 0 0;width:19px;height:19px;flex:none}
+.choice span{min-width:0}
+.choice strong,.choice small{display:block}
+small,.detail{color:var(--muted);font-size:.9rem;line-height:1.55}
+select{display:block;max-width:100%;width:100%;margin-top:8px}
+.notice{border-left:4px solid #c45917;padding:12px 16px;background:#fff1df;color:#733304;margin-block:18px}
+.controls{display:flex;flex-wrap:wrap;gap:10px;margin-top:32px;padding-top:20px;border-top:1px solid var(--line)}
+.controls .primary{margin-left:auto}
+code{font:600 .93em/1.6 ui-monospace,Menlo,Consolas,monospace;overflow-wrap:anywhere}
+ol.steps{padding-left:22px;margin:20px auto}
+.steps li::marker{font-weight:800;color:var(--accent)}
+.steps li{padding-left:6px}
+.box{padding:20px 22px;background:#fff;border:1px solid var(--line);border-radius:12px;margin:18px 0}
+.box h2{margin-top:0}
+input[type=file]{max-width:100%;width:100%;margin:10px 0;font-size:.9rem}
+input[type=file]::file-selector-button{font:inherit;min-height:44px;background:var(--soft);color:var(--accent);font-weight:700;border:1px solid var(--line);border-radius:9px;margin-right:12px;padding-inline:12px}
+.good{color:#126243;font-weight:650}
+.error{color:#932543;font-weight:650}
+details{margin-top:22px}
+summary{min-height:44px;line-height:1.4;padding:11px 0;font-weight:650;color:var(--accent)}
+[hidden]{display:none!important}
+@media(max-width:740px){
+.wrap{width:calc(100% - 32px)}header div{min-height:65px;gap:9px}
+header button{font-size:.88rem;padding-inline:11px}
+.brand{font-size:1.15rem;gap:6px}.brand svg{width:27px}
+main.wrap{display:block;padding:20px 0 32px}
+nav ol{display:flex;gap:8px;margin-bottom:26px}
+nav li{flex:1;display:block;font-size:.78rem;line-height:1.3;overflow-wrap:anywhere}
+nav span{height:27px;width:27px;font-size:.84rem;margin-bottom:7px}
+nav ol::before{height:2px;width:auto;inset:13px 14% auto 10px}
+.intro{font-size:1rem;margin-bottom:20px}
+.choice,.box{padding:13px}
+.controls{margin-top:22px;padding-top:15px}
+.controls button{padding-inline:12px}
+}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap">
+  <strong class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 39h12v-6a15 15 0 1 1 12 0v6h12" stroke="#ffbddc" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="20" r="4.5" fill="#fffaf8"/></svg>OmegaPI</strong>
+  <small>v0.6.0</small>
+  <button id="lang" type="button">Tiếng Việt</button>
+</div>
+</header>
+<main class="wrap">
+<nav><ol id="steps"></ol></nav>
+<article>
+<h1 tabindex="-1"></h1>
+<section id="panel"></section>
+<div class="controls">
+<button id="back" type="button"></button>
+<button id="next" class="primary" type="button"></button>
+</div>
+<details id="help"><summary></summary><p></p><a target="_blank" rel="noopener" href="https://github.com/ELGLabs/OmegaPI/blob/main/docs/install.md"></a></details>
+<noscript>Enable JavaScript or open the <a href="https://github.com/ELGLabs/OmegaPI/blob/main/docs/install.md">installation guide</a>.</noscript>
+</article>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const release="https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/";
+const guide="https://github.com/ELGLabs/OmegaPI/blob/main/docs/install.md";
+const downloads={
+ persistent:["OmegaPI-persistent.img.zip",164808121,"c47d74ca0cd81424f60d788d32b8944cca590f06adeb4accd1ca14f2c1188a50"],
+ ram:["OmegaPI-ram.img.zip",67356351,"4cfd00bad610317e50932542ea75163910c90d506964f5e429b2f533ac929c20"]
+};
+let vi=location.hash==="#vi"||(!location.hash&&navigator.language.startsWith("vi"));
+let current=0, board="", boot="", variant="persistent", verified=false, acknowledged=false, generation=0;
+const t=(en,vn)=>vi?vn:en;
+const panel=$("#panel"), next=$("#next"), back=$("#back"), lang=$("#lang");
+function node(tag, text, parent=panel,cls=""){
+ const n=document.createElement(tag);
+ if(text)n.textContent=text;
+ if(cls)n.className=cls;
+ parent.append(n);
+ return n;
+}
+function link(text,url,parent=panel,cls=""){
+ const a=node("a",text,parent,cls);
+ a.href=url;a.target="_blank";a.rel="noopener";return a;
+}
+const para=(en,vn,cls="")=>node("p",t(en,vn),panel,cls);
+function choice(parent,name,value,title,description,selected,handler){
+ const label=node("label","",parent,"choice");
+ const input=node("input","",label);
+ input.type="radio";input.name=name;input.value=value;input.checked=value===selected;
+ const copy=node("span","",label);
+ node("strong",title,copy);node("small",description,copy);
+ input.addEventListener("change",()=>handler(value));
+}
+function steps(entries){
+ const ol=node("ol","",panel,"steps");
+ entries.forEach(pair=>node("li",t(...pair),ol));
+}
+function identify(){
+ para("Check the name printed on the metal cover. The plus sign matters.","Đọc tên in trên nắp kim loại của bo. Nhớ kiểm tra dấu cộng ở cuối.","intro");
+ const label=node("label",t("Omega model","Mẫu Omega"));
+ const selector=node("select","",label);
+ selector.id="board";
+ for(const [id,title] of [
+  ["",t("Choose your board","Chọn bo của bạn")],
+  ["2+","Omega2+"],["2S+","Omega2S+"],
+  ["small",t("Omega2 or Omega2S without +","Omega2 hoặc Omega2S không có dấu +")],
+  ["other",t("Another model or unsure","Mẫu khác hoặc chưa rõ")]]){
+  const option=node("option",title,selector);option.value=id;
+ }
+ selector.value=board;
+ const hint=node("p","",panel,"detail"), f=node("fieldset");
+ node("legend",t("Which bootloader is on the board?","Bo đang dùng bộ khởi động nào?"),f);
+ choice(f,"boot","stock",t("Original Onion or unsure","Bản gốc Onion hoặc chưa rõ"),t("Try Debian once with a USB serial adapter. Keep OpenWrt in flash.","Thử Debian một lần bằng USB serial. Giữ nguyên OpenWrt trên flash."),boot,v=>{boot=v;ready()});
+ choice(f,"boot","matched",t("OmegaPI U-Boot from v0.6.0","U-Boot của bản OmegaPI v0.6.0"),t("Only for the public boot set 13c9aa8ba83d14fd. A matching card starts automatically.","Chỉ áp dụng cho bộ công khai 13c9aa8ba83d14fd. Bo tự chạy khi thẻ đúng bộ."),boot,v=>{boot=v;ready()});
+ choice(f,"boot","custom",t("An older or custom OmegaPI build","Bản OmegaPI cũ hoặc tùy chỉnh"),t("Keep your working card and bootloader together.","Giữ thẻ đang dùng cùng bộ khởi động hiện tại."),boot,v=>{boot=v;ready()});
+ const note=node("p","",panel,"notice");note.setAttribute("role","status");
+ const ready=()=>{
+  const supported=board==="2+"||board==="2S+";
+  f.hidden=!supported;
+  hint.textContent=board==="2S+"?t("Use a carrier with a wired microSD socket and a 2.4 GHz antenna.","Dùng bo đế có khe microSD nối đúng chân và ăng-ten 2,4 GHz."):board==="2+"?t("Look for the microSD socket underneath the module.","Khe microSD nằm ở mặt dưới mô-đun."):"";
+  hint.hidden=!hint.textContent;
+  note.hidden=true;note.replaceChildren();
+  if(board&&!supported){
+   note.hidden=false;
+   note.textContent=t("Stop here. This image requires 128 MiB RAM and 32 MiB flash. Check the exact model before writing a card.","Dừng ở đây. Bản này cần 128 MiB RAM và 32 MiB flash. Kiểm tra đúng mẫu bo trước khi ghi thẻ.");
+  }else if(supported&&boot==="custom"){
+   note.hidden=false;
+   note.textContent=t("A different boot set may start OpenWrt instead. Use a spare card for a serial trial, or keep your current card. ","Khác bộ khởi động có thể khiến bo vào OpenWrt. Dùng thẻ dự phòng để thử qua UART hoặc giữ thẻ hiện tại. ");
+   link(t("Read the update guide","Xem cách cập nhật"),"https://github.com/ELGLabs/OmegaPI/blob/main/docs/console.md#update-a-persistent-card",note);
+  }
+  next.disabled=!supported||!boot;
+ };
+ selector.onchange=()=>{board=selector.value;ready()};
+ ready();
+}
+function card(){
+ para("Use a spare microSD card of at least 4 GB. Keep the original card somewhere safe.","Chuẩn bị thẻ microSD dự phòng từ 4 GB. Cất riêng thẻ gốc.","intro");
+ const f=node("fieldset");
+ node("legend",t("Keep your files after a restart?","Bạn muốn giữ dữ liệu khi khởi động lại?"),f);
+ const select=v=>{variant=v;verified=false;acknowledged=false;refresh()};
+ choice(f,"variant","persistent",t("Yes, save on the card","Có, lưu trên thẻ"),t("Recommended for daily use. Keeps files, apps and passwords.","Phù hợp để dùng hằng ngày. Giữ tệp, ứng dụng và mật khẩu."),variant,select);
+ choice(f,"variant","ram",t("No, start fresh each time","Không, mỗi lần bật lại sẽ làm mới"),t("For temporary tests. The public passwords return at each boot.","Dùng để thử tạm. Mật khẩu mặc định trở lại mỗi lần bật."),variant,select);
+ const box=node("div","",panel,"box");
+ const download=link("","#",box,"button");
+ const detail=node("p","",box,"detail");
+ const label=node("label",t("Check the downloaded ZIP","Kiểm tra tệp ZIP vừa tải"),box);
+ const picker=node("input","",label);
+ picker.type="file";picker.accept=".zip";picker.id="archive";
+ const report=node("p","",box,"detail");
+ report.setAttribute("role","status");report.setAttribute("aria-live","polite");
+ const message=(text,cls)=>{report.className=cls;report.textContent=text};
+ const refresh=()=>{
+  generation++;
+  const [name,bytes]=downloads[variant];
+  download.href=release+name;
+  download.textContent=t("Download","Tải xuống")+" · "+(variant==="ram"?"RAM":"Persistent")+" · "+Math.round(bytes/1048576)+" MiB";
+  detail.textContent=name;
+  picker.value="";
+  if(verified)message(t("SHA-256 matched the v0.6.0 release.","SHA-256 khớp với bản v0.6.0."),"good");
+  else message(t("Your browser checks the file locally. Nothing is uploaded.","Trình duyệt kiểm tra ngay trên máy. Tệp không được tải lên mạng."),"detail");
+  next.disabled=!verified;
+ };
+ picker.onchange=async()=>{
+  const ticket=++generation, file=picker.files[0];
+  verified=false;next.disabled=true;
+  if(!file){refresh();return}
+  const [name,bytes,expected]=downloads[variant];
+  if(file.size!==bytes){
+    message(t("Wrong size. Choose the original ZIP or download it again.","Sai dung lượng. Chọn tệp ZIP gốc hoặc tải lại.")+" "+name,"error");return;
+  }
+  message(t("Checking the download…","Đang kiểm tra tệp…"),"detail");
+  try{
+    const hash=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
+    if(ticket!==generation)return;
+    const digest=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,"0")).join("");
+    verified=digest===expected;
+    next.disabled=!verified;
+    message(verified?t("SHA-256 matched the v0.6.0 release.","SHA-256 khớp với bản v0.6.0."):t("The file does not match. Download the ZIP again before writing.","Tệp không khớp. Tải lại ZIP trước khi ghi thẻ."),verified?"good":"error");
+  }catch{
+    if(ticket===generation)message(t("Cannot check the file. Open this page in a recent desktop browser or use the manual guide below.","Không kiểm tra được. Mở trang bằng trình duyệt mới trên máy tính hoặc xem hướng dẫn thủ công bên dưới."),"error");
+  }
+ };
+ refresh();
+}
+function writeCard(){
+ para("Only the spare microSD card should be selected in the flashing app.","Chỉ chọn thẻ microSD dự phòng trong ứng dụng ghi thẻ.","intro");
+ const [name]=downloads[variant];
+ const file=name.slice(0,-4);
+ const line=node("p");
+ link(t("Open balenaEtcher","Mở trang tải balenaEtcher"),"https://etcher.balena.io/",line);
+ steps([
+  ["Unzip "+name+" on your computer. You need about 2 GB of free space.","Giải nén "+name+" trên máy tính. Cần khoảng 2 GB trống."],
+  ["Insert the spare card into the reader. In Etcher, click Flash from file and select "+file+".","Cắm thẻ dự phòng vào đầu đọc. Trong Etcher, chọn Flash from file rồi mở "+file+"."],
+  ["Click Select target. Match the card name and size. Unplug unrelated external drives if unsure.","Bấm Select target. Đối chiếu tên và dung lượng thẻ. Nếu chưa chắc, tháo các ổ ngoài không liên quan."]
+ ]);
+ para("Flash! erases the selected drive. Stop if you cannot identify the spare card.","Flash! sẽ xóa toàn bộ ổ được chọn. Hãy dừng nếu chưa xác định được thẻ dự phòng.","notice");
+ para("Click Flash! and wait for validation. On macOS, choose Ignore if asked to initialize the card. Eject the card and insert it into the powered-off Omega.","Bấm Flash! rồi chờ kiểm tra xong. Nếu macOS yêu cầu khởi tạo lại thẻ, chọn Ignore. Đẩy thẻ ra an toàn và lắp vào Omega đang tắt nguồn.");
+ const label=node("label","",panel,"choice");
+ const done=node("input","",label);done.type="checkbox";done.checked=acknowledged;
+ node("strong",t("Etcher verified the card and I inserted it into the Omega.","Etcher đã kiểm tra xong và mình đã lắp thẻ vào Omega."),label);
+ next.disabled=!acknowledged;
+ done.onchange=()=>{acknowledged=done.checked;next.disabled=!acknowledged};
+}
+function bootBoard(){
+ if(boot==="matched"){
+  para("Turn on the board normally. Leave Reset alone. A matching U-Boot reads the microSD card automatically.","Bật nguồn bình thường, không nhấn Reset. U-Boot đúng bộ sẽ tự đọc thẻ microSD.","intro");
+ }else{
+  para("The original bootloader needs a one-time serial start each time you power on. Use a Mac and a USB serial adapter for this route.","Với bộ khởi động gốc, bạn cần khởi động qua cổng nối tiếp mỗi lần cấp nguồn. Cách này dùng Mac và bộ chuyển USB serial.","intro");
+  const box=node("div","",panel,"box");
+  node("h2",t("Connect UART0 with power off","Nối UART0 khi đã tắt nguồn"),box);
+  node("p",t("Use 3.3 V logic. Connect TX to RX0, RX to TX0 and GND to GND. Leave VCC disconnected. Use separate board power.","Dùng mức tín hiệu 3,3 V. Nối TX với RX0, RX với TX0 và GND với GND. Không nối VCC. Cấp nguồn riêng cho bo."),box);
+  node("p",t("If your Dock already provides a USB serial console, use that instead.","Nếu Dock có sẵn cổng USB serial thì dùng luôn cổng đó."),box,"detail");
+  link(t("Open the Mac startup instructions","Xem hướng dẫn khởi động trên Mac"),vi?"https://github.com/ELGLabs/OmegaPI/blob/main/docs/install.vi.md":guide+"#start-on-a-mac",box);
+  para("Wait for the helper to say it is listening before switching on. Release SW_RST as soon as the menu appears. Holding Reset in OpenWrt can erase your settings.","Chỉ bật nguồn sau khi công cụ báo đang chờ. Thả SW_RST ngay khi menu xuất hiện. Giữ Reset trong OpenWrt có thể xóa cài đặt.","notice");
+ }
+ node("h2",t("First login","Đăng nhập lần đầu"));
+ steps([
+  ["Join Omega-XXXX with the initial Wi-Fi password 12345678. Stay connected if your phone reports no Internet.","Kết nối Omega-XXXX với mật khẩu Wi-Fi ban đầu 12345678. Nếu điện thoại báo không có Internet, hãy giữ kết nối."],
+  ["In Terminal, run ssh root@192.168.3.1 and check the host fingerprint on UART. Enter onioneer at Password and again at Current password.","Trong Terminal, chạy ssh root@192.168.3.1 rồi kiểm tra dấu vân tay máy chủ qua UART. Nhập onioneer ở Password và nhập lại ở Current password."],
+  ["Type a private root password twice. Nothing appears as you type. Reconnect if prompted.","Đặt mật khẩu root riêng hai lần. Khi gõ sẽ không hiện ký tự. Đăng nhập lại nếu cần."],
+  ["Run omega wifi passwd to change the Wi-Fi password, then rejoin the network. Use omega-web fingerprint to check the certificate before signing in.","Chạy omega wifi passwd để đổi mật khẩu Wi-Fi rồi kết nối lại. Dùng omega-web fingerprint để kiểm tra chứng chỉ trước khi đăng nhập."]
+ ]);
+ if(variant==="ram")para("This RAM card resets both passwords when you reboot.","Thẻ RAM khôi phục cả hai mật khẩu mặc định khi khởi động lại.","notice");
+ link(t("Open the Omega console","Mở giao diện Omega"),"https://192.168.3.1/OnionOS/",panel,"button");
+}
+function render(focus=true){
+ generation++;
+ const headings=[t("Which Omega do you have?","Bạn đang dùng Omega nào?"),t("Download Debian 12","Tải Debian 12"),t("Write the microSD card","Ghi thẻ microSD"),t("Start your Omega","Khởi động Omega")];
+ document.documentElement.lang=vi?"vi":"en";
+ document.title="OmegaPI · "+headings[current];
+ lang.textContent=vi?"English":"Tiếng Việt";
+ lang.lang=vi?"en":"vi";
+ const nav=$("#steps");nav.replaceChildren();
+ $("nav").setAttribute("aria-label",t("Installation steps","Các bước cài đặt"));
+ [t("Board","Chọn bo"),t("Download","Tải về"),t("Write card","Ghi thẻ"),t("Start","Bật bo")].forEach((name,i)=>{
+  const li=node("li","",nav,i<current?"done":"");
+  node("span",String(i+1),li);li.append(name);
+  if(i===current)li.setAttribute("aria-current","step");
+ });
+ $("h1").textContent=headings[current];panel.replaceChildren();
+ next.disabled=false;
+ next.textContent=[t("Choose an image","Chọn bản cài"),t("Write the card","Cách ghi thẻ"),t("Start the board","Cách bật bo"),t("Start over","Làm lại")][current];
+ back.textContent=t("Back","Quay lại");back.hidden=current===0;
+ $("#help summary").textContent=t("Need help?","Bạn cần trợ giúp?");
+ $("#help p").textContent=t("Use a spare card. Keep your original OpenWrt setup and bootloader until you have tested Debian. This guide never writes to a drive.","Dùng thẻ dự phòng. Giữ nguyên OpenWrt và bộ khởi động hiện tại cho đến khi thử được Debian. Hướng dẫn này không ghi lên bất kỳ ổ nào.");
+ $("#help a").textContent=t("Full setup and troubleshooting","Cách cài chi tiết và xử lý lỗi");
+ [identify,card,writeCard,bootBoard][current]();
+ if(focus){$("h1").focus({preventScroll:true});window.scrollTo(0,0)}
+}
+lang.onclick=()=>{vi=!vi;render(false)};
+back.onclick=()=>{if(current>0){current--;render()}};
+next.onclick=()=>{
+ if(next.disabled)return;
+ if(current===3){board=boot="";current=0;verified=acknowledged=false;variant="persistent"}
+ else current++;
+ render();
+};
+render(false);
+</script>
+</body>
+</html>

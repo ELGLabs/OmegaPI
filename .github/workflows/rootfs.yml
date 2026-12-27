@@ -8,6 +8,8 @@ on:
     paths:
       - '.github/workflows/rootfs.yml'
       - 'docs/install.md'
+      - 'docs/setup.html'
+      - 'Start OmegaPI.command'
       - 'Dockerfile*'
       - 'examples/OmegaDockGPIO/**'
       - 'scripts/**'
@@ -17,6 +19,8 @@ on:
     paths:
       - '.github/workflows/rootfs.yml'
       - 'docs/install.md'
+      - 'docs/setup.html'
+      - 'Start OmegaPI.command'
       - 'Dockerfile*'
       - 'examples/OmegaDockGPIO/**'
       - 'scripts/**'
@@ -49,6 +53,7 @@ jobs:
             --require-hashes --only-binary=:all: -r tests/browser-requirements.txt
           export CHROMIUM="$(command -v google-chrome)"
           "$CHROMIUM" --version
+          "$work/venv/bin/python" -Bu tests/setup_browser.py
           "$work/venv/bin/python" -Bu "$work/Onion-Console/omegapi/tests/browser.py"
 
   build:

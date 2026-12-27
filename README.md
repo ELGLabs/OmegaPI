@@ -4,6 +4,8 @@ Debian 12 Bookworm (`mipsel`) and [Linux 7.4](https://github.com/ELGLabs/linux/t
 
 ## [Install Debian on your Omega](docs/install.md)
 
+**New to Linux?** [Download the setup guide](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/setup.html) and open it in your browser. Choose English or Tiếng Việt. It checks your board choice and the v0.6.0 card ZIP locally. [Mac users can try Debian without Git or Screen](docs/install.md#start-on-a-mac).
+
 1. [Write Debian to a spare microSD card](docs/install.md#prepare-the-card) (4 GB or larger).
 2. [Try Debian over USB serial](docs/install.md#try-debian-over-uart). This leaves the original bootloader in place.
 3. Optional — [Install U-Boot for automatic startup](docs/install.md#install-u-boot-with-web-recovery). Requires wired Ethernet and a way to recover the flash.

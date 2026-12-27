@@ -35,7 +35,7 @@ def check_crc(link, addr, data):
 
 
 def install(link, log, probe=False):
-    path = ROOT / ("build/sd-read.bin" if probe else "out/uart-to-ram.bin")
+    path = getattr(link, "workspace", ROOT) / ("build/sd-read.bin" if probe else "out/uart-to-ram.bin")
     buf = path.read_bytes()
     if probe:
         checks = [

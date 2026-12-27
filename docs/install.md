@@ -4,6 +4,8 @@ Debian lives on the **microSD card**. U-Boot is the program on your Omega that d
 
 You need an **Omega2+ or Omega2S+** (128 MiB RAM, 32 MiB flash), a spare microSD card (4 GB or larger), a card reader and a USB serial connection to UART0.
 
+**Prefer a walkthrough?** [Save this small HTML guide](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/setup.html) and open it in your browser. It works in English and Vietnamese. The guide checks the v0.6.0 ZIP on your computer. You choose the target card in Etcher. You can also [follow the Vietnamese instructions](install.vi.md).
+
 | I want to… | Follow these steps |
 | --- | --- |
 | Try Debian with just a Mac and UART | [Prepare the card](#prepare-the-card) → [Start Debian](#try-debian-over-uart) → [Log in](#first-boot) |
@@ -46,7 +48,7 @@ Look for `OK` beside both `IMAGES.sha256` and your chosen `.img`. Stop on any er
 4. Click **Flash!** and wait for validation. If macOS asks to initialize the card, click **Ignore**.
 5. Eject the card and insert it into the **powered-off** Omega.
 
-### 3. Open the serial console
+### 3. Connect UART0
 
 Use UART0 on your dock. If you have a separate USB serial adapter such as a CH340, set it to **3.3 V logic** and connect these three wires.
 
@@ -58,6 +60,22 @@ GND ──────────────── GND
 ```
 
 Leave the adapter’s VCC pin disconnected. Power the Omega separately.
+
+**Already using the matching public v0.6.0 U-Boot?** Skip the helper and [turn on the board](#first-boot). Otherwise choose the Mac helper or the manual Screen instructions below.
+
+## Start on a Mac
+
+This helper is on the development branch. It starts the **public v0.6.0 card** once without writing the bootloader. Use it only with that card. An older or custom boot set needs its own files.
+
+1. Leave the board off with the prepared card inserted. Connect the serial adapter. Quit Screen and any app using the adapter.
+2. [Download the helper and source folder](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip). Extract the ZIP and open `OmegaPI-main`. You need [Python 3.9 or newer](https://www.python.org/downloads/macos/).
+3. Open **Start OmegaPI.command**. It checks the two original ZIP files in Downloads and downloads missing files from GitHub (about 175 MiB). Leave them zipped. If a file fails verification, move that file aside and try again. If macOS blocks the launcher, use the manual instructions below.
+4. Check the serial port and press Enter. Wait for **Listening**. Hold SW_RST while powering on and release it after 2–3 seconds. Do not touch Reset if OpenWrt is running. The helper tries to read the kernel from the card, then uses UART if needed. A serial transfer can take about ten minutes.
+5. When it reports the root type and releases the port, [connect to the Omega Wi-Fi](#connect-over-wi-fi). If you expected Persistent and it says RAM, check the card before storing any files.
+
+To check already downloaded ZIPs without a board, run `python3 -IB scripts/first_start.py --check` from the extracted directory. To run with Vietnamese prompts, use `python3 -IB scripts/first_start.py --vi`. Neither mode writes the computer’s drives as raw disks. The serial mode boots into RAM and reads the microSD. The Persistent image writes its normal data on that card.
+
+## Manual serial console
 
 In **Terminal 1** on your Mac, run `ls /dev/cu.*` before and after plugging in the adapter. Replace `/dev/cu.usbserial-XXXX` with the new port in every command.
 
@@ -110,7 +128,7 @@ tail -n 3 -F build/board-boot.log
 3. The helper selects **1** for you. Do not type. Watch Terminal 2 for `Read the kernel from SD`, then `DEBIAN-BOOT-OK`.
 4. Press **Ctrl+C in Terminal 2** to stop watching the log. Return to **Terminal 1**.
 
-Next time, [open Screen](#3-open-the-serial-console) and repeat [Start Debian](#2-start-debian).
+Next time, [open Screen](#manual-serial-console) and repeat [Start Debian](#2-start-debian).
 
 ## First boot
 

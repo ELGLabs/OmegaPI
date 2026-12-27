@@ -42,7 +42,7 @@ def ram(link, log, trace, data):
     if b"Unknown command 'loadb'" in helptext:
         from ram_uart import read_sd, receive
 
-        if "--sd" not in sys.argv or not read_sd(link, log, data):
+        if not (getattr(link, "prefer_sd", False) or "--sd" in sys.argv) or not read_sd(link, log, data):
             receive(link, log, data)
     else:
         if not re.search(
@@ -100,6 +100,8 @@ def ram(link, log, trace, data):
         ):
             log(line.decode(errors="replace").strip()[:160])
         if b"OMEGAPI-UART-RX " in line:
+            if getattr(link, "require_card", False):
+                raise RuntimeError("The boot image cannot find the matching microSD card. Check the card and power.")
             from uart_root import send_root
 
             send_root(link, line, log)
@@ -125,6 +127,7 @@ def ram(link, log, trace, data):
             ):
                 raise RuntimeError("Unknown root device")
             log("DEBIAN-BOOT-OK")
+            log("Persistent root on microSD" if persistent else "Temporary RAM root")
             if login or persistent:
                 emit("Debian 12 is running. Use the UART login.")
                 return
