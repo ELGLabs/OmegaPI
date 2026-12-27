@@ -170,6 +170,18 @@ for name in (
     b"omega-mux-uart2",
 ):
     need(name in device, name)
+if "CONFIG_DTB_OMEGAPI=y\n" in cfg:
+    for name in (
+        b"omega-mux-i2s",
+        b"omega-mux-pwm1",
+        b"omega-mux-i2c",
+        b"omega-mux-spi-s",
+        b"omega-mux-spi-cs1",
+        b"omega-mux-ephy",
+        b"omega-mux-refclk",
+        b"omega-mux-uart1",
+    ):
+        need(name in device, name)
 for filename in (b"mt7628_e1.bin", b"mt7628_e2.bin", b"LICENSE.ralink"):
     need(b"lib/firmware/" + filename in raw, "Missing firmware or notice")
 need(len(payload) <= 64 * 1024**2, "RAM fallback image too large")

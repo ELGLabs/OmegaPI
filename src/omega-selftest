@@ -3,7 +3,7 @@
 # Exercise the target userspace even on a Malta guest with no Omega hardware.
 set -eu
 for program in iw ip rfkill i2cdetect gpioinfo avrdude dnsmasq dhclient \
-    gpioctl fast-gpio omega2-ctrl arduino-dock fuser wpa_supplicant hostapd nft lsusb ethtool picocom python3 sshd ssh-keygen \
+    gpioctl fast-gpio omega2-ctrl arduino-dock power-dock expled fuser wpa_supplicant hostapd nft lsusb ethtool picocom python3 sshd ssh-keygen \
     stdbuf udevadm blkid mount umount omega-usb omega-usb-watch chronyd chronyc cron crontab rsync wget bzip2 bc fdisk avahi-daemon nfc-list mosquitto mosquitto_sub mosquitto_pub; do
     command -v "$program" >/dev/null
 done
@@ -24,6 +24,7 @@ rm /run/omega-mqtt-test
 python3 -B -c 'import gpiod, serial, smbus, spidev; assert gpiod.Chip.OPEN_BY_LABEL and gpiod.Line.DIRECTION_OUTPUT'
 python3 -B -c 'import onionGpio, ctypes; from OmegaExpansion import onionI2C, onionSpi; assert ctypes.sizeof(onionSpi.Block) == 32 and ctypes.sizeof(onionI2C.Message) == 12'
 omega --help >/dev/null
+omega dock info --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["id"] in d["names"] and not set(d["pins"]) & set(map(int,d["reserved"]))'
 omega-usb list >/dev/null
 console-install-tool --check
 oupgrade --help >/dev/null

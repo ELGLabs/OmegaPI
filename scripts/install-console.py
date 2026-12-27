@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Install the console and CLI on a stock OmegaPI v0.3 or v0.4 card."""
+"""Install the console and CLI on a stock OmegaPI v0.3, v0.4 or v0.5 card."""
 
 import argparse
 import fcntl
@@ -45,6 +45,17 @@ NEW_ALIASES = {
     "console-install-tool": "omega-compat",
 }
 ALIASES.update(NEW_ALIASES)
+DOCK_ALIASES = {"expled": "omega", "power-dock": "omega"}
+ALIASES.update(DOCK_ALIASES)
+# Shipped as part of the base OS since v0.2. Only replace stock files.
+STOCK_MODULES = {
+    HW.parent
+    / "onionGpio.py": "cb76f20f96352cd2f3e7228ae2e9ad7de7d20d06fe71050015e203cad74b221b",
+    HW.parent
+    / "OmegaExpansion/onionI2C.py": "dc04a813c37f136933b75c08a24638c9d20b326fdcfdd24c63454218c67259fc",
+    HW.parent
+    / "OmegaExpansion/onionSpi.py": "2c1d2efdca4a60b43c9e411c6cb708663beab855d693b9928b7cd47b65a47efa",
+}
 DEPS = {"python3-pampy", "python3-six", "python3-ptyprocess", "python3-tornado"}
 
 
@@ -62,7 +73,13 @@ def query(*args):
 
 
 def verify_layout(base):
-    ok = {HW, HW.with_name("omega_network.py"), Path("etc/pam.d/omegapi")}
+    ok = {
+        HW,
+        *STOCK_MODULES,
+        HW.with_name("omega_docks.py"),
+        HW.with_name("omega_network.py"),
+        Path("etc/pam.d/omegapi"),
+    }
     ok.update(
         Path("usr/local/sbin") / name
         for name in [
@@ -138,14 +155,17 @@ def existing_install(files, root=Path("/"), base=BASE):
     require(old.is_file() and not old.is_symlink(), "Unknown omega installation")
     fresh = digest(old) == OLD
     known = {HW: OLD}
+    new_links = set(DOCK_ALIASES) | set(NEW_ALIASES)
     if not fresh:
         known = {}
-        for manifest in sorted(base.glob("console-0.4.*.sha256")):
+        for manifest in sorted(base.glob("console-0.[45].*.sha256")):
             candidate = {}
             for line in manifest.read_text().splitlines():
                 sha, name = line.split("  ", 1)
                 candidate[Path(name)] = sha
             if candidate.get(HW) == digest(old):
+                if manifest.name.startswith("console-0.5."):
+                    new_links = set(DOCK_ALIASES)
                 known = candidate
                 break
         require(known, "Unknown or modified omega version")
@@ -158,9 +178,10 @@ def existing_install(files, root=Path("/"), base=BASE):
         require(
             known.keys() - retired <= set(files), "Missing files from previous release"
         )
+    known.update({p: sha for p, sha in STOCK_MODULES.items() if p in files})
     if SSH in files:
         # This helper shipped in the base image before the console existed.
-        known[SSH] = STOCK_SSH
+        known.setdefault(SSH, STOCK_SSH)
     changes = []
     for rel in files:
         src = base / "files" / rel
@@ -173,7 +194,7 @@ def existing_install(files, root=Path("/"), base=BASE):
             )
             if digest(src) == known[rel]:
                 continue
-        elif not fresh and src.is_symlink() and rel.name not in NEW_ALIASES:
+        elif not fresh and src.is_symlink() and rel.name not in new_links:
             require(
                 dst.is_symlink() and os.readlink(dst) == os.readlink(src),
                 f"Unexpected command link: {dst}",

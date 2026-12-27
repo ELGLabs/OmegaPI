@@ -5,6 +5,8 @@ import ctypes as c
 import fcntl
 import os
 
+import omega_docks
+
 I2C_SLAVE = 0x0703
 I2C_RDWR = 0x0707
 I2C_M_RD = 1
@@ -45,6 +47,8 @@ class OnionI2C:
         request = Transfer(messages, 2 if count else 1)
         fd = os.open(self.path, os.O_RDWR)
         try:
+            if self.path == "/dev/i2c-0":
+                omega_docks.require_bus("i2c", "i2c")
             # Check for an attached kernel client. Do not use I2C_SLAVE_FORCE.
             fcntl.ioctl(fd, I2C_SLAVE, dev)
             if fcntl.ioctl(fd, I2C_RDWR, request) != request.nmsgs:
@@ -68,5 +72,5 @@ class OnionI2C:
         try:
             self._transfer(devAddr, bytes(integer(v, 0, 255) for v in values), 0)
             return 0
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, RuntimeError):
             return 1

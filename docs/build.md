@@ -29,7 +29,7 @@ ls "$dest/Onion-Console/omegapi/dist"
 
 The full build also produces [OmegaPI-console.tar.xz](console.md#update-a-persistent-card)
 from the same application files and Debian packages. Its installer recognizes the stock application files
-on v0.3.0, v0.4.1 and v0.4.2 Persistent cards. It does not replace the kernel or bootloader.
+on v0.3.0, v0.4.1, v0.4.2 and v0.5.0 Persistent cards. It does not replace the kernel or bootloader.
 
 For layout and interaction checks, follow the [Chromium test instructions](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI/omegapi#browser-checks). The Actions workflow runs these checks separately in Chrome on Ubuntu with a loopback HTTPS fixture and an echo terminal. It covers the VI and EN layouts, app switching, dropped requests and Android keyboard events. Separate Android 16 emulator checks with Chrome and WebView 133 exercised login, rotation, scrolling, a sample Wi-Fi scan, terminal input and a multiline file save. These browser tests use simulated devices. The MIPS tests below exercise Debian and the actual web service.
 
@@ -86,7 +86,7 @@ Choose a successful `main` run in [GitHub Actions](https://github.com/ELGLabs/Om
 
 ## Build graph
 
-1. The [workflow](../.github/workflows/rootfs.yml) runs on Ubuntu 24.04 with read-only repository permissions. It installs QEMU and builds two Debian Bookworm Docker layers. The actions are pinned by commit.
+1. The [workflow](../.github/workflows/rootfs.yml) runs on Ubuntu 24.04 with read-only repository permissions. It installs QEMU, compiles [the optional Arduino Dock sketch](../examples/OmegaDockGPIO/OmegaDockGPIO.ino) for ATmega328P with [avr-g++](../scripts/check-arduino.sh) and builds two Debian Bookworm Docker layers. The actions are pinned by commit.
 2. [prepare.sh](../scripts/prepare.sh) verifies the Debian archive signature and runs the foreign first stage of debootstrap for little-endian MIPS. It downloads the Debian Malta kernel and matching modules for the emulator.
 3. An offline MIPS guest configures packages from the signed Debian archive in a disposable virtual disk. The guest exports the root archive to a second disk. The host reads it with `debugfs`.
 4. [pack-root.sh](../scripts/pack-root.sh) configures SysV init, removes bootstrap SSH host keys and leaves root locked. On a new installation [omega-first-boot](../src/omega-first-boot) provisions the public initial password and requires a change. [omega-ssh](../src/omega-ssh) creates the host key on the device and restricts the listener to the AP.
@@ -152,6 +152,6 @@ Keep each release in its own directory. Check `SHA256SUMS` for the downloads and
 
 ### For maintainers
 
-Push a signed annotated version tag such as `v0.5.0` on a reviewed commit to start [Release U-Boot and Debian 12](../.github/workflows/release.yml). For new versions the workflow calls the complete Debian build, downloads that run's artifacts and checks their revisions and hashes. It stages a draft, compares the GitHub asset digests with the SHA-256 manifest and publishes only when they match. A manual run of the release workflow on `main` rebuilds the cards and bootloader for the original hardware pair without publishing. Use the build workflow for a fresh set. Ordinary branch pushes do not create releases.
+Push a signed annotated version tag such as `v0.6.0` on a reviewed commit to start [Release U-Boot and Debian 12](../.github/workflows/release.yml). For new versions the workflow calls the complete Debian build, downloads that run's artifacts and checks their revisions and hashes. It stages a draft, compares the GitHub asset digests with the SHA-256 manifest and publishes only when they match. A manual run of the release workflow on `main` rebuilds the cards and bootloader for the original hardware pair without publishing. Use the build workflow for a fresh set. Ordinary branch pushes do not create releases.
 
 The first release, `v0.1.0`, preserves boot set `bbdfc2e558a56b07` for boards already pinned to that kernel. Rebuilding from a moving mirror would change the pair. Actions takes the archived boot kit and matching sources from revision [1005158](https://github.com/ELGLabs/OmegaPI/tree/1005158), verifies the [two input hashes](../.github/release/v0.1.0.sha256), builds both whole-card images, boots them in QEMU and runs the [U-Boot filesystem reader](https://github.com/ELGLabs/omega2-bootloader/tree/0ee7d63) against each. The compatible monitor checks the root ID, kernel length and CRC32 recorded in `monitor-pair.h`. New releases can require a new pairing even if the Debian version stays the same.

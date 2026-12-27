@@ -70,7 +70,6 @@ install -m755 /work/src/omega-selftest usr/local/sbin/omega-selftest
 site=usr/lib/python3/dist-packages
 bash /work/scripts/console-files.sh "$root"
 ln -s /usr/lib/python3/dist-packages/omegapi_hw.py usr/local/sbin/omega
-install -m644 /work/src/onionGpio.py "$site/"
 install -d "$site/OmegaExpansion"
 install -m644 /work/src/OmegaExpansion/*.py "$site/OmegaExpansion/"
 for alias in gpioctl fast-gpio omega2-ctrl arduino-dock; do

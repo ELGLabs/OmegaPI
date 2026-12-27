@@ -15,7 +15,7 @@ Use `relay-exp -s 000` for the default address 0x27, or `-a 0x23` for an explici
 
 All PWM Expansion outputs share the frequency set by `-f`. Use `-p` for pulse and period in milliseconds, or `-s` to put the expansion to sleep. Built-in PWM pins use the separate `omega pwm` command.
 
-The Power Dock 2 readout leaves the battery LEDs alone. GPIO16 and GPIO19 have other roles on the Arduino Dock 2. No Power Dock indicator pulse is generated.
+Select [the correct Power Dock](docks.md#power-dock) before lighting the battery LEDs. Use `power-dock -l` on the original Power Dock. The newer `power-dock2 -j` reads voltage only. Add `--indicator` to light its LEDs. GPIO16 and GPIO19 have other roles on Arduino Dock 2.
 
 ## Additional apps
 

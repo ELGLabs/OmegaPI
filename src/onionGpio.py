@@ -10,7 +10,9 @@ import omegapi_hw as hw
 
 class OnionGpio:
     def __init__(self, gpioNumber):
-        if type(gpioNumber) is not int or gpioNumber not in (*hw.PINS, *hw.SHARED):
+        if type(gpioNumber) is not int or gpioNumber not in hw.docks.candidates(
+            hw.carrier(), hw.MUX
+        ):
             raise ValueError("This GPIO is reserved or unavailable")
         self.gpioNumber = gpioNumber
 

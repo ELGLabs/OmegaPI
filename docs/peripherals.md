@@ -1,6 +1,6 @@
 # Omega2 hardware on Debian 12
 
-This profile targets the MT7688, 128 MiB RAM and an **Onion Arduino Dock 2 with an ATmega328P**. The tools use the Linux GPIO, SPI, I²C, PWM, LED, input, serial, Ethernet and wireless drivers. They require a root console. On v0.3.0 and later, [replace both public passwords](install.md#first-boot) before use.
+Start with the [Dock selector and header diagrams](docks.md). This image targets the MT7688 with 128 MiB RAM. The initial profile is **Onion Arduino Dock 2 with an ATmega328P**. The tools use the Linux GPIO, SPI, I²C, PWM, LED, input, serial, Ethernet and wireless drivers. They require a root console. On v0.3.0 and later, [replace both public passwords](install.md#first-boot) before use.
 
 ## First checks
 
@@ -18,10 +18,10 @@ lsusb -t
 
 | Interface | Linux endpoint | Pin use |
 | --- | --- | --- |
-| General I/O | `/dev/gpiochip0` and bank 1 | The CLI accepts free GPIO 0–3, 14, 35–37. Availability on headers depends on the carrier. |
+| General I/O | `/dev/gpiochip0` and bank 1 | Use `omega dock info` for the pin list and `omega mux get` for shared pads. Availability depends on the carrier and running kernel. |
 | System LED | `/sys/class/leds/amber:system` | GPIO44, active low |
 | SW_RST | `/dev/input/event*` | GPIO38, active high. Reports KEY_RESTART. No factory reset handler in Debian. |
-| PWM0 | `/sys/class/pwm/pwmchip*/pwm0` | GPIO18. PWM2 and PWM3 share GPIO20 and 21 with UART2. PWM1 stays off the Dock reset pin. |
+| PWM0 | `/sys/class/pwm/pwmchip*/pwm0` | GPIO18. PWM2 and PWM3 share GPIO20 and 21 with UART2. PWM1 uses GPIO19 on compatible profiles. The Arduino Dock 2 profile reserves GPIO19. |
 | UART0 | `/dev/ttyS0` | Console, GPIO12/13 at 115200 8N1 |
 | UART1 | `/dev/ttyS1` | Arduino Dock, GPIO45/46 |
 | UART2 | `/dev/ttyS2` | GPIO20/21 |
@@ -49,15 +49,17 @@ omega gpio set 0 1
 omega gpio get 0
 omega gpio set 0 0
 omega gpio release 0
+omega mux set pwm0 pwm
 omega pwm set 1000 25
 omega pwm off
+omega mux set pwm0 gpio
 ```
 
 `set` holds the value after the command exits. `release` returns a pin owned by the CLI to input. Raw `gpiod` tools support line inspection and edge events. Global GPIO numbers are fixed on this board to keep Bookworm AVRDUDE's legacy interface usable. Other GPIO users should prefer the character device. Use `python3` with `gpiod`, `smbus`, `spidev` or `serial` for applications.
 
 ### Switch expansion functions
 
-`omega mux get` reports the two switchable groups. GPIO18 starts as PWM0. GPIO20 and GPIO21 start as UART2. Stop users of those interfaces before changing their mode. Release exported lines and turn off the PWM channel before switching back. The kernel uses explicitly named pinctrl states and refuses to take GPIO lines held by other applications. Reboot restores the board defaults.
+The current kernel supports [ten switchable groups](docks.md#change-a-group-of-pins). GPIO18 and GPIO19 start as GPIO. Older kernels can start GPIO18 in PWM mode. GPIO20 and GPIO21 start as UART2. Stop users of those interfaces before changing their mode. Release exported lines and turn off the PWM channel before switching back. The kernel uses explicitly named pinctrl states and refuses to take GPIO lines held by other applications. Reboot restores the board defaults.
 
 ```sh
 omega mux get
@@ -65,14 +67,13 @@ omega mux set pwm0 gpio
 omega gpio input 18
 omega gpio get 18
 omega gpio release 18
-omega mux set pwm0 pwm
 omega mux set uart2 pwm23
 omega pwm set 1000 25 --channel 2
 omega pwm off --channel 2
 omega mux set uart2 uart
 ```
 
-`omega mux set uart2 gpio` releases both UART2 pins for general I/O. For other assignments, adjust [the board device tree](https://github.com/ELGLabs/linux/blob/OmegaPI/arch/mips/boot/dts/ralink/omegapi.dts) and rebuild. UART0, UART1, the Dock reset line, I²C, SPI and SD are excluded from runtime switching. The tools do not use `/dev/mem`.
+`omega mux set uart2 gpio` releases both UART2 pins for general I/O. On the new kernel, `omega mux set uart1 gpio`, `omega mux set i2c gpio` and `omega mux set spi_cs1 gpio` switch other shared lines. UART0, NOR clock and data lines, SD, the system LED and the reset button remain fixed. The tools do not use `/dev/mem`.
 
 ### Onion command compatibility
 
@@ -82,7 +83,7 @@ These entry points cover common [GPIO commands](https://docs.onion.io/omega2-doc
 | --- | --- |
 | `gpioctl` | `dirin`, `dirout`, `dirout-high`, `dirout-low`, `get`, `set`, `clear`, `release` followed by the pin number |
 | `fast-gpio` | `set-input PIN`, `set-output PIN`, `get-direction PIN`, `read PIN`, `set PIN 0` or `set PIN 1`, `release PIN` |
-| `fast-gpio pwm PIN HZ PERCENT` | Hardware PWM on 18, 20 or 21 after selecting its PWM mode. Use `omega pwm off --channel N` to stop it. General GPIOs support software PWM. |
+| `fast-gpio pwm PIN HZ PERCENT` | Software PWM in GPIO mode. For compatibility with older cards, pads 18–21 can also use a selected hardware PWM mode. Use `omega pwm off --channel N` to stop hardware PWM. |
 | `omega2-ctrl gpiomux` | `get`, `set pwm0 gpio`, `set pwm0 pwm`, `set uart2 uart`, `set uart2 gpio`, `set uart2 pwm23` |
 | `arduino-dock` | Same subcommands and write confirmation as `omega arduino` |
 
@@ -92,7 +93,7 @@ These entry points cover common [GPIO commands](https://docs.onion.io/omega2-doc
 
 Use **PWM Control → Software PWM** or `fast-gpio pwm 14 50 25` for a 50 Hz, 25% duty cycle on a free GPIO14. This is for indicator LEDs. Linux scheduling affects timing. Use hardware PWM for precise timing and servos.
 
-Software PWM accepts GPIO0–3, 14 and 35–37, integer frequencies from 1 to 1000 Hz and integer duty cycles from 0 to 100%. Both phases of a pulse must last at least 100 µs. At 0% or 100% the pin holds a constant level. `fast-gpio set 14 0` stops the worker and holds the output low. `fast-gpio release 14` returns the line to input.
+Software PWM accepts free outputs in GPIO mode, integer frequencies from 1 to 1000 Hz and integer duty cycles from 0 to 100%. Both phases of a pulse must last at least 100 µs. At 0% or 100% the pin holds a constant level. `fast-gpio set 14 0` stops the worker and holds the output low. `fast-gpio release 14` returns the line to input.
 
 ## Python 3 compatibility
 
@@ -141,6 +142,8 @@ with spidev.SpiDev(0, 1) as target:
 The helper accepts one to 4096 bytes in each phase and 100 kHz to 10 MHz. It only opens `/dev/spidev0.1`. Keep CS0 reserved for the boot flash.
 
 ## Arduino Dock 2
+
+For the optional digital, analog and PWM bridge on the ATmega headers see [Arduino pin control](docks.md#arduino-dock-2).
 
 The [Dock wiring](https://docs.onion.io/omega2-docs/arduino-dock-2.html) allows serial operation and ISP. Select the sketch's actual baud rate. Exit picocom with Ctrl-A then Ctrl-X. The serial terminal does not require programming the AVR.
 

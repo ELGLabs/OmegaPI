@@ -8,6 +8,9 @@ import json
 import math
 import re
 import sys
+import time
+
+import omega_docks
 from pathlib import Path
 
 from OmegaExpansion import AdcExp, oledExp, pwmExp, relayExp, Qwiic
@@ -195,6 +198,14 @@ def parse(prog, argv):
         parser.add_argument("--address", type=lambda value: int(value, 0))
     elif prog == "power-dock2":
         parser.add_argument(
+            "-l", "--loop", type=int, choices=range(1, 86401), metavar="SECONDS"
+        )
+        parser.add_argument(
+            "--indicator",
+            action="store_true",
+            help="Also pulse the Power Dock 2 indicator on GPIO16",
+        )
+        parser.add_argument(
             "-p",
             "--percent",
             action="store_true",
@@ -208,6 +219,7 @@ def parse(prog, argv):
 
 
 def execute(prog, opt):
+    omega_docks.require_bus("i2c", "i2c")
     if prog == "qwiic-exp":
         address = opt.address
         if opt.sensor == "amg8833":
@@ -228,7 +240,13 @@ def execute(prog, opt):
             "switch": addr - 0x48,
         }
     if prog == "power-dock2":
+        if opt.indicator and omega_docks.selected() != "power-2":
+            raise ValueError("Select the matching Power Dock 2 first")
         value = power_voltage()
+        if opt.indicator:
+            import omegapi_hw
+
+            omegapi_hw.power_indicator("power-2")
         data = {"voltage": round(value, 2)}
         if opt.percent:
             data["percent"] = min(100, int(100 * value / 4.2))
@@ -250,6 +268,15 @@ def execute(prog, opt):
 
 def main(prog, argv):
     opt = parse(prog, argv)
+    while True:
+        report(prog, opt)
+        if not getattr(opt, "loop", None):
+            return
+        sys.stdout.flush()
+        time.sleep(opt.loop)
+
+
+def report(prog, opt):
     # Serialize with GPIO and Dock commands. Never open the bus for --help.
     run = Path("/run/omegapi")
     run.mkdir(mode=0o700, exist_ok=True)

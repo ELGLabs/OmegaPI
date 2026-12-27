@@ -1,6 +1,6 @@
 # OmegaPI Console
 
-Connect to the Omega’s Wi-Fi and open **https://192.168.3.1/**. The apps run offline. This guide covers [v0.5.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.5.0). [Earlier versions](https://github.com/ELGLabs/OmegaPI/blob/v0.4.2/docs/console.md) use a different desktop.
+Connect to the Omega’s Wi-Fi and open **https://192.168.3.1/**. The apps run offline. This guide covers [v0.6.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0). [Earlier versions](https://github.com/ELGLabs/OmegaPI/blob/v0.4.2/docs/console.md) use a different desktop.
 
 <img src="images/console-desktop.webp" width="720" alt="English launcher with 20 local apps and the dock on the left">
 <img src="images/console-mobile.webp" width="210" alt="Vietnamese launcher on a phone with the dock at the bottom">
@@ -46,8 +46,8 @@ Connect again, then use `ssh root@192.168.9.1` and **https://192.168.9.1/**. The
 | Terminal | Sign in at the Debian prompt. Use the normal Debian shell. Type `exit` when done. Closing the app ends the terminal. |
 | Files & Editor | Work in `/root/OmegaPI`. Open up to eight tabs, compare two files in split view and load syntax highlighting on demand. Text limit 256 KiB. Transfer limit 1 MiB per file. Use SFTP for larger files. |
 | Wi-Fi | Scan on both images. Save and prioritize routers on a Persistent card. Set the AP name, passphrase and preferred channel. **Apply changes** disconnects Wi-Fi, SSH and the web console. |
-| GPIO Tool and PWM Control | Read GPIOs or explicitly change a pin, LED, mux or PWM channel. Check the connected circuit before driving outputs. |
-| Arduino Dock | Check UART availability, reset the ATmega328P or read its signature. The last two actions interrupt the sketch. Use [the CLI](peripherals.md#arduino-dock-2) for serial monitoring and programming. |
+| GPIO Tool and PWM Control | Choose [your Dock](docks.md), select a contact and inspect its function. Confirm before driving a pin. PWM Control lists available switches and routed channels. |
+| Arduino Dock | Use [the optional sketch](docks.md#arduino-dock-2) for ATmega pins, check UART availability, reset the ATmega328P or read its signature. The last two actions interrupt the sketch. Use [the CLI](peripherals.md#arduino-dock-2) for serial monitoring and programming. |
 | System and Settings | Inspect storage, memory, uptime, [USB data mounts](peripherals.md#usb-data-drives), the Ethernet link and active and saved modes. Set the hostname and time zone, check OmegaPI releases or restart after confirming the hostname. |
 | OLED Control, Relay Control and PWM Expansion | Choose the connected expansion and review the wiring before turning on an output. [Device instructions](expansions.md). |
 | Sensor Monitor, Power Dock 2, 1-Wire and SparkFun Qwiic | Plot all four ADC channels, export CSV, check battery voltage, read a registered thermometer or sample an AMG8833 or BME280. |
@@ -95,15 +95,15 @@ Enter the passphrase at the hidden prompt. The legacy `-password` flag exposes i
 | Check the console | `omega-web status`, `omega-web fingerprint`, [`console-install-tool --check`](onion-0.3.4.md#console-installation-commands) |
 | Troubleshoot | `cat /run/omega-web.log` and `cat /run/omega-wifi.log` |
 
-GPIO19 is reserved for Arduino reset. Use Debian `apt` for packages. The [supported uci and ubus commands](onion-0.3.4.md#compatibility-commands) cover specific tasks from the Omega2 guide. See [hardware commands](peripherals.md) for the native equivalents.
+On Arduino Dock 2, GPIO19 is reserved for reset. For other carriers, see [the Dock pinouts](docks.md). Use Debian `apt` for packages. The [supported uci and ubus commands](onion-0.3.4.md#compatibility-commands) cover specific tasks from the Omega2 guide. See [hardware commands](peripherals.md) for the native equivalents.
 
 ## Update a Persistent card
 
-The v0.5.0 update supports stock v0.3.0, v0.4.1 and v0.4.2 Persistent cards with 32 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. It updates the SSH startup helper for custom AP addresses. New base services such as mDNS, MQTT, chrony, cron and the USB data monitor come with the full image.
+The v0.6.0 update supports stock v0.3.0, v0.4.1, v0.4.2 and v0.5.0 Persistent cards with 32 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. Choose **GPIO Tool → Connected Dock** after signing in. Arduino Dock 2 is the default. [Additional pin mux groups](docks.md#change-a-group-of-pins) require the full v0.6.0 kernel. The app shows only functions the running kernel exposes. New base services such as mDNS, MQTT, chrony, cron and the USB data monitor come with the full image.
 
 Save open work first. Updating closes web sessions, including Terminal. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. It backs up changed files under `/var/backups/omegapi/` and restores them if the new console fails to start.
 
-1. Download [OmegaPI-console.tar.xz](https://github.com/ELGLabs/OmegaPI/releases/download/v0.5.0/OmegaPI-console.tar.xz) and [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.5.0/SHA256SUMS) to the same folder. In this folder, verify the archive and copy it over the board’s Wi-Fi.
+1. Download [OmegaPI-console.tar.xz](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-console.tar.xz) and [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/SHA256SUMS) to the same folder. In this folder, verify the archive and copy it over the board’s Wi-Fi.
 
    ```sh
    grep '  OmegaPI-console.tar.xz$' SHA256SUMS | shasum -a 256 -c -

@@ -8,7 +8,23 @@ int _i2c_getFd(int adapter, int *fd) {
     char path[32];
     snprintf(path, sizeof path, I2C_DEV_PATH, adapter);
     *fd = open(path, O_RDWR | O_CLOEXEC);
-    return *fd < 0 ? EXIT_FAILURE : EXIT_SUCCESS;
+    if (*fd < 0) return EXIT_FAILURE;
+    if (adapter == 0) {
+        /* Check with the adapter open so omega mux can see this consumer. */
+        const char *mux = "/sys/bus/platform/devices/omega-mux-i2c/mode";
+        int m = open(mux, O_RDONLY | O_CLOEXEC);
+        char mode[8];
+        int busy = m < 0 ? errno != ENOENT :
+            (read(m, mode, sizeof mode) != 4 || memcmp(mode, "i2c\n", 4));
+        if (m >= 0) close(m);
+        if (busy) {
+            close(*fd);
+            *fd = -1;
+            errno = EBUSY;
+            return EXIT_FAILURE;
+        }
+    }
+    return EXIT_SUCCESS;
 }
 
 int _i2c_releaseFd(int fd) {

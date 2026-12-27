@@ -79,7 +79,15 @@ if [[ "$tag" != v0.1.0 ]]; then
 fi
 guide="https://github.com/$GH_REPO/blob/$docs_ref/docs/install.md"
 download="https://github.com/$GH_REPO/releases/download/$tag"
-if [[ "$tag" == v0.5.0 ]]; then
+if [[ "$tag" == v0.6.0 ]]; then
+    console_note="$console_note
+
+### GPIO and Dock support
+
+Choose **GPIO Tool → Connected Dock** or run \`omega dock info\`. The default is Arduino Dock 2. [View the header maps and commands](https://github.com/$GH_REPO/blob/$tag/docs/docks.md) for Expansion Dock, Power Dock, Arduino Dock and other carriers. The optional sketch is a separate download from the source tree. Installing Debian leaves the ATmega alone.
+
+**Already on v0.3.0, v0.4.1, v0.4.2 or v0.5.0 Persistent?** Use the [console update]($download/OmegaPI-console.tar.xz) and [follow these steps](https://github.com/$GH_REPO/blob/$tag/docs/console.md#update-a-persistent-card). It keeps your installed kernel, U-Boot and settings. Use the full v0.6.0 image for all ten pin groups. GPIO18 now starts in GPIO mode."
+elif [[ "$tag" == v0.5.0 ]]; then
     console_note="$console_note
 
 ### Already running OmegaPI?

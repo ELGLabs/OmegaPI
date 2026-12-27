@@ -28,6 +28,10 @@ The image includes separate executables with their own licenses.
 - [CodeMirror 5](https://github.com/codemirror/codemirror5) and the language modes are distributed under the MIT license. The console includes the license in `codemirror-LICENSE.txt`. The dependency lock identifies the source release.
 - Both full fork archives and revision files are in the source bundle. The image includes the fork licenses in `/usr/share/doc/omegapi/`. Python runtime packages are recorded in the Debian package list. No legacy Polymer dependencies or proprietary OnionOS bundles are served.
 
+## Dock profiles and Arduino example
+
+The [pin tables](src/omega_docks.py) are available under GPL-2.0-only or AGPL-3.0-only. The console source download includes the same tables as the hardware CLI. [Pinouts and control sequences](docs/docks.md) reference Onion's Omega2 documentation and schematics. The optional Arduino example is GPL-2.0-only. CI compiles it against the AVR core for testing. The released images contain no compiled Arduino firmware.
+
 ## Debian
 
 Each Debian package retains its own license and copyright. See `/usr/share/doc/<package>/copyright` and `/usr/share/common-licenses/` in the image. The published source artifact contains matching source packages identified by the target dpkg database, including the Debian patches, upstream archives and .dsc files. It also includes a source snapshot of the build scripts and the full kernel source tree at the recorded kernel commit. The original v0.1.0 kit uses the upstream Linux tarball and the board changes from its matching OmegaPI source snapshot.

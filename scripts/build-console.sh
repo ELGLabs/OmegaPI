@@ -32,11 +32,16 @@ fetch_console_component() {
 fetch_console_component Onion-Console console
 fetch_console_component wifi-manager wifi-manager
 python3 -B -m unittest discover -s "$dest/wifi-manager/omegapi"
+module="$PWD/src/omega_docks.py"
 cd "$dest/Onion-Console/omegapi"
 npm ci --ignore-scripts --no-fund --no-audit
 node --check ui/console.js
+node --check ui/docks.js
 sh -n omega-web
 python3 -B -m unittest discover -s tests
+# Ship the exact dual-licensed pin tables used by this CLI in the
+# downloadable console sources and use them in the browser test.
+install -m644 "$module" omega_docks.py
 npm run build
 test -s dist/public/source.tar.gz
 test -s dist/public/xterm.js

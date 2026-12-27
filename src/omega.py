@@ -19,6 +19,7 @@ import time
 from pathlib import Path
 
 import omega_network
+import omega_docks as docks
 
 RUN = Path("/run/omegapi")
 ORIGIN = Path("/run/omega-origin")
@@ -32,10 +33,9 @@ PWM = Path("/sys/class/pwm")
 LED = Path("/sys/class/leds/amber:system")
 ONEWIRE = Path("/sys/kernel/omegapi_w1/gpio")
 SOFTPWM = Path("/usr/local/sbin/omega-softpwm")
-# Pads free with the default Arduino Dock 2 mux. Access other functions through
-# the corresponding Linux driver. In particular, never treat GPIO19 as PWM.
+# Legacy general-purpose pad numbers. New code rechecks the profile and mux.
 PINS = (0, 1, 2, 3, 14, 35, 36, 37)
-ISP = (15, 16, 17, 19)
+ISP = docks.ISP
 QUIET = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
 AVR = [
     "avrdude",
@@ -84,21 +84,34 @@ def check_bank(pin):
 
 
 MUX = Path("/sys/bus/platform/devices")
-MUX_MODES = {"pwm0": ("pwm", "gpio"), "uart2": ("uart", "gpio", "pwm23")}
-# An explicit mux change is always required before a shared pad can be driven.
-SHARED = {18: "pwm0", 20: "uart2", 21: "uart2"}
-PWM_PADS = {0: 18, 2: 20, 3: 21}
+MUX_MODES = {group: modes for group, (_, modes) in docks.GROUPS.items()}
+SHARED = {pin: group for pin, group in docks.BY_PIN.items() if pin not in PINS}
+PWM_PADS = {0: 18, 1: 19, 2: 20, 3: 21}
+PWM_GROUPS = {
+    "pwm0": (0,),
+    "pwm1": (1,),
+    "uart1": (0, 1),
+    "uart2": (2, 3),
+    "spi_s": (0, 1),
+}
+PORTS = {
+    "uart1": "/dev/ttyS1",
+    "uart2": "/dev/ttyS2",
+    "i2c": "/dev/i2c-0",
+    "spi_cs1": "/dev/spidev0.1",
+}
+
+
+def carrier():
+    return docks.selected(PROFILES / "dock")
 
 
 def mux_file(group):
-    return MUX / ("omega-mux-" + group) / "mode"
+    return docks.file_for(group, MUX)
 
 
 def mux_mode(group):
-    mode = read(mux_file(group))
-    if mode not in MUX_MODES[group]:
-        raise RuntimeError(f"Unexpected {group} mode")
-    return mode
+    return docks.current(group, MUX)
 
 
 def pwm_chip():
@@ -108,37 +121,231 @@ def pwm_chip():
     return chips[0]
 
 
+def check_idle(groups):
+    for group in groups:
+        if (
+            group in PORTS
+            and subprocess.run(["fuser", PORTS[group]], check=False, **QUIET).returncode
+            != 1
+        ):
+            raise RuntimeError(f"Close {PORTS[group]} before switching its pins")
+        for channel in PWM_GROUPS.get(group, ()):
+            if (pwm_chip() / f"pwm{channel}").exists():
+                raise RuntimeError(f"Release PWM{channel} before switching")
+        for pin in docks.GROUPS[group][0]:
+            if (
+                (GPIO / f"gpio{pin}").exists()
+                or (RUN / f"soft-pwm-{pin}").exists()
+                or (ONEWIRE.is_file() and read(ONEWIRE) == str(pin))
+            ):
+                raise RuntimeError(f"Release GPIO{pin} before switching")
+
+
 def mux(args):
+    dock = carrier()
     if args.mode == "get":
-        for group in [args.group] if args.group else MUX_MODES:
+        for group in [args.group] if args.group else (*MUX_MODES, *docks.FIXED):
             current = mux_mode(group)
+            choices = docks.choices(group, dock, MUX)
             print(
                 "Group",
                 group,
                 "-",
                 *(
-                    f"[{mode}]" if current == mode else mode
-                    for mode in MUX_MODES[group]
+                    f"[{m}]" if m == current else m
+                    for m in (choices if current in choices else (current,))
                 ),
             )
         return
     group = args.group
-    if args.function not in MUX_MODES[group]:
+    mode = args.function
+    if mode == "pwm" and group in ("uart1", "uart2"):
+        mode = {"uart1": "pwm01", "uart2": "pwm23"}[group]
+    if mode not in MUX_MODES[group]:
         raise ValueError(f"{group} supports {', '.join(MUX_MODES[group])}")
-    if mux_mode(group) == args.function:
+    if mode not in docks.choices(group, dock, MUX):
+        raise RuntimeError(
+            f"{group} is fixed on {docks.NAMES[dock]} or requires the Dock kernel"
+        )
+    if mux_mode(group) == mode:
         return
-    if group == "uart2":
-        users = subprocess.run(["fuser", "/dev/ttyS2"], check=False, **QUIET)
-        if users.returncode != 1:
-            raise RuntimeError("Close UART2 before switching its pins")
-    for channel, pin in PWM_PADS.items():
-        if SHARED[pin] != group:
+    # PWM0/1 can be routed to different pads. Do not mirror an output or
+    # connect two sets of UART2 pins behind another application's back.
+    for other, alt in (
+        ("uart1", "pwm01"),
+        ("spi_s", "pwm01_uart2"),
+        ("pwm0", "pwm"),
+        ("pwm1", "pwm"),
+    ):
+        if group == other or mode not in ("pwm", "pwm01", "pwm01_uart2"):
             continue
-        if (GPIO / f"gpio{pin}").exists() or (pwm_chip() / f"pwm{channel}").exists():
-            raise RuntimeError(f"Release GPIO{pin} and PWM{channel} before switching")
-    write(mux_file(group), args.function)
-    if mux_mode(group) != args.function:
+        if {group, other} == {"pwm0", "pwm1"}:
+            continue
+        if mux_mode(other) == alt:
+            raise RuntimeError(f"Switch {other} out of {alt} mode first")
+    if (group == "spi_s" and mode == "pwm01_uart2" and mux_mode("uart2") == "uart") or (
+        group == "uart2" and mode == "uart" and mux_mode("spi_s") == "pwm01_uart2"
+    ):
+        raise RuntimeError("UART2 is already routed to another set of pads")
+    check_idle([group])
+    write(mux_file(group), mode)
+    if mux_mode(group) != mode:
         raise RuntimeError("Pin controller did not apply the requested mode")
+
+
+def select_dock(name):
+    if name not in docks.NAMES:
+        raise ValueError("Unknown Dock")
+    if name == carrier() and (PROFILES / "dock").exists():
+        return
+    # Changing a profile must neither drive a pin nor rewire a running bus.
+    for pin in docks.PADS:
+        if (GPIO / f"gpio{pin}").exists() or (RUN / f"soft-pwm-{pin}").exists():
+            raise RuntimeError(f"Release GPIO{pin} before changing Dock")
+    if ONEWIRE.is_file() and read(ONEWIRE) != "off":
+        raise RuntimeError("Run omega w1 off before changing Dock")
+    if any(PWM.glob("pwmchip*/pwm[0-9]*")):
+        raise RuntimeError("Release PWM before changing Dock")
+    for group, (_, modes) in docks.GROUPS.items():
+        if mux_file(group).exists() and mux_mode(group) != modes[0]:
+            # Early kernels hardwired PWM0 or defaulted to it.
+            if (
+                group == "pwm0"
+                and not mux_file(group).with_name("modes").exists()
+                and 18 not in docks.reserved(name)
+            ):
+                continue
+            raise RuntimeError(f"Run omega mux set {group} {modes[0]} first")
+    if name == "power" and mux_mode("pwm0") != "gpio":
+        raise RuntimeError("GPIO18 must be in GPIO mode for Power Dock")
+    check_storage(create=True, allow_ram=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=PROFILES, delete=False) as f:
+        temp = Path(f.name)
+        try:
+            f.write(name + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+            os.replace(temp, PROFILES / "dock")
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def check_pin(pin, output=False):
+    dock = carrier()
+    if pin not in docks.candidates(dock, MUX):
+        raise ValueError(f"GPIO{pin} is reserved or unavailable on {docks.NAMES[dock]}")
+    if output and pin in docks.inputs_only(dock):
+        raise ValueError(f"GPIO{pin} is input only on {docks.NAMES[dock]}")
+    group = docks.BY_PIN.get(pin)
+    if group and mux_mode(group) != "gpio":
+        raise RuntimeError(f"Select 'omega mux set {group} gpio' first")
+    if ONEWIRE.is_file() and read(ONEWIRE) == str(pin):
+        raise RuntimeError("Run omega w1 off before using this pin")
+    check_bank(pin)
+
+
+def battery_level(level1, level0):
+    return {(1, 0): 4, (1, 1): 3, (0, 1): 2, (0, 0): 1}[level1, level0]
+
+
+def power_indicator(dock, level=False):
+    if dock not in ("power", "power-2") or carrier() != dock:
+        raise RuntimeError("Select the matching Power Dock first")
+    control = 19 if dock == "power" else 16
+    for pin in (16, 18, 19) if dock == "power" else (16,):
+        check_bank(pin)
+        if mux_mode(docks.BY_PIN[pin]) != "gpio" or (GPIO / f"gpio{pin}").exists():
+            raise RuntimeError(f"Power Dock needs free GPIO{pin}")
+    import gpiod
+
+    with gpiod.Chip("10000600.gpio-bank0", gpiod.Chip.OPEN_BY_LABEL) as chip:
+        sense = chip.get_lines([18, 16]) if level and dock == "power" else None
+        line = chip.get_line(control)
+        if sense is not None:
+            sense.request(consumer="omega-battery", type=gpiod.LINE_REQ_DIR_IN)
+        try:
+            line.request(
+                consumer="omega-indicator", type=gpiod.LINE_REQ_DIR_OUT, default_val=0
+            )
+            try:
+                time.sleep(0.2)
+                line.set_value(1)
+                time.sleep(0.1)
+            finally:
+                line.set_value(0)
+                line.release()
+            if sense is not None:
+                return battery_level(*sense.get_values())
+        finally:
+            if sense is not None:
+                sense.release()
+
+
+def rgb(color):
+    if carrier() != "expansion":
+        raise RuntimeError("Select the Expansion Dock before using its RGB LED")
+    release = color == "release"
+    if not release and not re.fullmatch(r"(?:0[xX]|#)?[a-fA-F0-9]{6}", color):
+        raise ValueError("Use 0xRRGGBB or release")
+    for pin in docks.RGB:
+        check_pin(pin, True)
+        if (GPIO / f"gpio{pin}").exists() and not (RUN / f"pin-{pin}").exists():
+            raise RuntimeError(f"GPIO{pin} is in use")
+    if release:
+        for pin in docks.RGB:
+            gpio(argparse.Namespace(pin=pin, mode="release"))
+        return
+    try:
+        for pin, value in zip(docks.RGB, bytes.fromhex(color[-6:])):
+            soft_pwm(
+                argparse.Namespace(
+                    pin=pin, hz=80, percent=100 - round(100 * value / 255), initial=1
+                ),
+                quiet=True,
+            )
+    except Exception:
+        for pin in docks.RGB:
+            if (RUN / f"pin-{pin}").is_file():
+                gpio(argparse.Namespace(pin=pin, mode="release"))
+        raise
+    print(f"RGB #{color[-6:].upper()}")
+
+
+def dock_command(args):
+    if args.mode == "list":
+        for name, label in docks.NAMES.items():
+            print("*" if carrier() == name else " ", name, "-", label)
+    elif args.mode == "set":
+        if not args.confirm:
+            raise ValueError("Verify the physical board and add --confirm")
+        select_dock(args.name)
+        print(docks.NAMES[args.name])
+    elif args.mode == "get":
+        print(carrier())
+    elif args.mode == "info":
+        data = docks.snapshot(carrier(), MUX, ONEWIRE)
+        if args.json:
+            print(json.dumps(data, separators=(",", ":")))
+            return
+        print(docks.NAMES[data["id"]], "-", data["layout"])
+        for row in data["rows"]:
+            print("  ".join(f"GPIO{x}" if isinstance(x, int) else x for x in row))
+        print("GPIO:", *data["pins"])
+        print("Outputs:", *data["outputs"])
+        print(
+            "Reserved:",
+            ", ".join(
+                f"{pin} {role}" for pin, role in sorted(data["reserved"].items())
+            ),
+        )
+    elif args.mode == "rgb":
+        rgb(args.color)
+    elif args.mode == "battery":
+        level = power_indicator("power-2" if args.second else "power", args.level)
+        if not args.quiet:
+            print("> Enabling Battery Indicator LEDs")
+            if level is not None:
+                print(f"Battery Level: {level}/4")
 
 
 def pin_info(pin, directory, direction):
@@ -175,8 +382,12 @@ def stop_soft_pwm(pin):
         wait_for(stopped, "PWM worker did not stop")
 
 
-def soft_pwm(args):
-    if args.pin not in PINS or not 1 <= args.hz <= 1000 or not 0 <= args.percent <= 100:
+def soft_pwm(args, quiet=False):
+    if (
+        args.pin not in docks.PADS
+        or not 1 <= args.hz <= 1000
+        or not 0 <= args.percent <= 100
+    ):
         raise ValueError("Use a general GPIO, 1–1000 Hz and 0–100 percent")
     if args.percent in (0, 100):
         gpio(
@@ -191,7 +402,7 @@ def soft_pwm(args):
         raise RuntimeError("Missing software PWM helper")
     pin = args.pin
     marker = RUN / f"soft-pwm-{pin}"
-    gpio(argparse.Namespace(mode="set", pin=pin, value=0))
+    gpio(argparse.Namespace(mode="set", pin=pin, value=getattr(args, "initial", 0)))
     worker = None
     try:
         with (
@@ -223,23 +434,18 @@ def soft_pwm(args):
             worker.wait(timeout=3)
         gpio(argparse.Namespace(mode="release", pin=pin))
         raise
-    print(f"Software PWM on GPIO{pin}: {args.hz} Hz, {args.percent}%")
+    if not quiet:
+        print(f"Software PWM on GPIO{pin}: {args.hz} Hz, {args.percent}%")
 
 
 def gpio(args, quiet=False):
     if args.mode == "list":
-        print("General GPIOs:", *PINS)
-        print("Dock ISP: SCK 15, MOSI 16, MISO 17, RESET 19 (active high)")
-        print("UART0 console | UART1 Dock | SPI CS1 | I2C0")
-        for group in MUX_MODES:
-            if mux_file(group).is_file():
-                print(group, mux_mode(group))
+        dock_command(argparse.Namespace(mode="info", json=False))
+        mux(argparse.Namespace(mode="get", group=None))
         run("gpioinfo")
         return
     pin = args.pin
-    check_bank(pin)
-    if pin in SHARED and mux_mode(SHARED[pin]) != "gpio":
-        raise RuntimeError(f"Select 'omega mux set {SHARED[pin]} gpio' first")
+    check_pin(pin, args.mode == "set")
     directory = GPIO / f"gpio{pin}"
     owned = RUN / f"pin-{pin}"
     if args.mode in ("get", "direction"):
@@ -278,10 +484,14 @@ def gpio(args, quiet=False):
 
 def pwm(args):
     number = args.channel
-    group = SHARED[PWM_PADS[number]]
-    mode = "pwm" if number == 0 else "pwm23"
-    if args.mode == "set" and mux_mode(group) != mode:
-        raise RuntimeError(f"Select 'omega mux set {group} {mode}' first")
+    if args.mode == "set":
+        routes = docks.pwm_routes({g: mux_mode(g) for g in PWM_GROUPS}, carrier())
+        if number not in routes:
+            group = docks.BY_PIN[PWM_PADS[number]]
+            mode = "pwm" if number < 2 else "pwm23"
+            raise RuntimeError(
+                f"Select 'omega mux set {group} {mode}' on a compatible Dock first"
+            )
     chip = pwm_chip()
     channel = chip / f"pwm{number}"
     owner = RUN / f"pwm{number}"
@@ -387,10 +597,13 @@ def onewire(args):
     if args.mode == "off":
         value = "off"
     else:
-        if args.pin not in PINS:
-            raise ValueError("Choose a general-purpose GPIO")
-        check_bank(args.pin)
         value = str(args.pin)
+        if value == current:
+            print(current)
+            return
+        if args.pin not in docks.snapshot(carrier(), MUX, ONEWIRE)["w1pins"]:
+            raise ValueError("Choose a free 1-Wire GPIO")
+        check_pin(args.pin, True)
         if current not in ("off", value):
             raise RuntimeError("Run omega w1 off before selecting another GPIO")
         if (GPIO / f"gpio{args.pin}").exists():
@@ -402,14 +615,109 @@ def onewire(args):
     print(value)
 
 
+AVR_PINS = {**{f"D{n}": n for n in range(2, 14)}, **{f"A{n}": 14 + n for n in range(4)}}
+AVR_PWM = (3, 5, 6, 9, 10, 11)
+AVR_OPS = {
+    "read": "R",
+    "analog": "A",
+    "input": "I",
+    "pullup": "U",
+    "write": "W",
+    "pwm": "P",
+}
+
+
+def avr_request(action, pin, value):
+    if action not in AVR_OPS or pin not in AVR_PINS:
+        raise ValueError("Choose D2–D13 or A0–A3")
+    number = AVR_PINS[pin]
+    if action == "analog" and number < 14:
+        raise ValueError("Choose A0–A3 for an ADC reading")
+    if action == "pwm" and number not in AVR_PWM:
+        raise ValueError("PWM needs D3, D5, D6, D9, D10 or D11")
+    if action in ("write", "pwm"):
+        if type(value) != int or not 0 <= value <= (1 if action == "write" else 255):
+            raise ValueError("Use 0 or 1 for digital output, 0–255 for PWM")
+    elif value is not None:
+        raise ValueError("This operation takes no value")
+    return f"OPIO1 {AVR_OPS[action]} {number} {value or 0}\n".encode("ascii")
+
+
+def avr_exchange(stream, request):
+    # Listen first. Never probe an unrelated sketch by sending bytes.
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        if stream.read_until(b"\n", 32).rstrip(b"\r\n") == b"OPIO1 READY":
+            break
+    else:
+        raise RuntimeError("OmegaDockGPIO sketch not detected. No command sent.")
+    if stream.write(request) != len(request):
+        raise RuntimeError(
+            "Incomplete Arduino transmission. Check the pin before retrying."
+        )
+    protocol, action, pin, value = request.split()
+    prefix = b" ".join((protocol, action, pin)) + b" "
+    deadline = time.monotonic() + 1
+    while time.monotonic() < deadline:
+        response = stream.read_until(b"\n", 32).rstrip(b"\r\n")
+        if not response.startswith(prefix):
+            continue
+        result = response[len(prefix) :]
+        if not re.fullmatch(rb"[0-9]{1,4}", result):
+            break
+        if (
+            (action == b"A" and int(result) <= 1023)
+            or (action == b"R" and result in (b"0", b"1"))
+            or (action not in (b"A", b"R") and result == value)
+        ):
+            return int(result)
+        break
+    raise RuntimeError(
+        "Missing Arduino acknowledgement. Check the pin before retrying."
+    )
+
+
+def avr_gpio(args):
+    request = avr_request(args.action, args.pin, args.value)
+    docks.require_bus("uart1", "uart", MUX)
+    port = PORTS["uart1"]
+    if subprocess.run(["fuser", port], check=False, **QUIET).returncode != 1:
+        raise RuntimeError("Close UART1 before using Arduino pins")
+    import serial
+
+    with serial.Serial(
+        port, 57600, timeout=0.25, write_timeout=1, exclusive=True
+    ) as stream:
+        stream.reset_input_buffer()
+        print(avr_exchange(stream, request))
+
+
 def arduino(args):
+    if carrier() != "arduino-2":
+        raise RuntimeError("Select Arduino Dock 2 before using the ATmega")
+    if mux_mode("spi_s") != "gpio" or mux_mode("pwm1") != "gpio":
+        raise RuntimeError("Arduino Dock 2 requires ISP pins in GPIO mode")
     if args.mode == "serial":
+        docks.require_bus("uart1", "uart", MUX)
+        if (
+            subprocess.run(["fuser", PORTS["uart1"]], check=False, **QUIET).returncode
+            != 1
+        ):
+            raise RuntimeError("UART1 is busy")
         if not 300 <= args.baud <= 1000000:
             raise ValueError("UART speed out of range")
         os.execlp("picocom", "picocom", "-b", str(args.baud), "/dev/ttyS1")
     check_bank(19)
     if any((GPIO / f"gpio{pin}").exists() for pin in ISP):
         raise RuntimeError("Dock ISP pins are in use")
+    if args.mode == "gpio":
+        return avr_gpio(args)
+    if (
+        Path(PORTS["uart1"]).exists()
+        and subprocess.run(["fuser", PORTS["uart1"]], check=False, **QUIET).returncode
+        != 1
+    ):
+        raise RuntimeError("Close UART1 before resetting or programming the Arduino")
     if args.mode == "reset":
         import gpiod
 
@@ -522,8 +830,8 @@ def config(name, data):
     return str(path)
 
 
-def check_storage(create=False):
-    if (
+def check_storage(create=False, allow_ram=False):
+    if not allow_ram and (
         not ORIGIN.is_file()
         or "Debian ext4 persistent root" not in read(ORIGIN).splitlines()
     ):
@@ -974,6 +1282,7 @@ def status(args):
 
 def parser():
     root = argparse.ArgumentParser(prog="omega", description=__doc__)
+    root.add_argument("--expect-dock", choices=docks.NAMES, help=argparse.SUPPRESS)
     commands = root.add_subparsers(required=True)
 
     def group(name, func):
@@ -984,16 +1293,34 @@ def parser():
     main = commands.add_parser("status")
     main.add_argument("--require-all", action="store_true")
     main.set_defaults(func=status)
+    config = group("dock", dock_command)
+    config.add_parser("list")
+    config.add_parser("get")
+    config.add_parser("info").add_argument("--json", action="store_true")
+    select = config.add_parser("set")
+    select.add_argument("name", choices=docks.NAMES)
+    select.add_argument("--confirm", action="store_true")
+    config.add_parser("rgb").add_argument("color", help="0xRRGGBB or release")
+    indicator = config.add_parser("battery")
+    indicator.add_argument("-2", dest="second", action="store_true")
+    indicator.add_argument("-l", "--level", action="store_true")
+    indicator.add_argument("-q", "--quiet", action="store_true")
+    indicator.add_argument("-v", "--verbose", action="store_true")
+    # An invalid Dock file must not interfere with network recovery or login.
+    try:
+        enabled = tuple(docks.candidates(carrier(), MUX))
+    except (RuntimeError, OSError):
+        enabled = ()
     pins = group("gpio", gpio)
     software = commands.add_parser("soft-pwm", help="Software PWM for indicator LEDs")
     software.set_defaults(func=soft_pwm)
-    software.add_argument("pin",type=int,choices=PINS)
-    software.add_argument("hz",type=int)
-    software.add_argument("percent",type=int)
+    software.add_argument("pin", type=int, choices=enabled)
+    software.add_argument("hz", type=int)
+    software.add_argument("percent", type=int)
     pins.add_parser("list")
     for action in ["get", "set", "input", "direction", "release"]:
         pin = pins.add_parser(action)
-        pin.add_argument("pin", type=int, choices=(*PINS, *SHARED))
+        pin.add_argument("pin", type=int, choices=enabled)
         if action == "set":
             pin.add_argument("value", type=int, choices=(0, 1))
     light = group("led", led)
@@ -1008,9 +1335,11 @@ def parser():
     wire = group("w1", onewire)
     wire.add_parser("status")
     wire.add_parser("off")
-    wire.add_parser("attach").add_argument("pin", type=int, choices=PINS)
+    wire.add_parser("attach").add_argument("pin", type=int, choices=enabled)
     groups = group("mux", mux)
-    groups.add_parser("get").add_argument("group", nargs="?", choices=MUX_MODES)
+    groups.add_parser("get").add_argument(
+        "group", nargs="?", choices=(*MUX_MODES, *docks.FIXED)
+    )
     switch = groups.add_parser("set")
     switch.add_argument("group", choices=MUX_MODES)
     switch.add_argument("function")
@@ -1024,6 +1353,12 @@ def parser():
     dock = group("arduino", arduino)
     dock.add_parser("signature", help="Read the chip signature (resets MCU, no write)")
     dock.add_parser("reset")
+    micro = dock.add_parser(
+        "gpio", help="For the optional OmegaDockGPIO Arduino sketch"
+    )
+    micro.add_argument("action", choices=AVR_OPS)
+    micro.add_argument("pin", choices=AVR_PINS)
+    micro.add_argument("value", type=int, nargs="?")
     dock.add_parser("serial").add_argument("baud", type=int, nargs="?", default=115200)
     for mode in ("backup", "verify", "flash"):
         item = dock.add_parser(mode)
@@ -1035,10 +1370,18 @@ def parser():
     wired.set_defaults(func=ethernet)
     wired.add_argument("mode", choices=("check", "off", *omega_network.WIRED))
     wired.add_argument("-j", "--json", action="store_true")
-    wired.add_argument("--remember", action="store_true", help="Save on a Persistent card after a successful change")
-    radio.add_parser("manage", help="Read a single configuration request from standard input")
+    wired.add_argument(
+        "--remember",
+        action="store_true",
+        help="Save on a Persistent card after a successful change",
+    )
+    radio.add_parser(
+        "manage", help="Read a single configuration request from standard input"
+    )
     radio.add_parser("scan", help="Scan the local Wi-Fi network list")
-    radio.add_parser("reload", help="Apply saved networks and restart Wi-Fi").add_argument("--allow-ap-stop", action="store_true")
+    radio.add_parser(
+        "reload", help="Apply saved networks and restart Wi-Fi"
+    ).add_argument("--allow-ap-stop", action="store_true")
     for mode in ("connect", "ap"):
         item = radio.add_parser(mode)
         item.add_argument("ssid")
@@ -1049,12 +1392,28 @@ def parser():
             help="Remember the last working profile for this role on a persistent root",
         )
         if mode == "ap":
-            item.add_argument("--address", type=omega_network.ap_address, default=omega_network.DEFAULT_AP)
+            item.add_argument(
+                "--address",
+                type=omega_network.ap_address,
+                default=omega_network.DEFAULT_AP,
+            )
             item.add_argument("--channel", type=int, choices=range(1, 12), default=6)
-            item.add_argument("--hidden", action="store_true", help="Hide the access point name in scans")
+            item.add_argument(
+                "--hidden",
+                action="store_true",
+                help="Hide the access point name in scans",
+            )
         else:
             item.add_argument("--no-dhcp", action="store_true")
-    for mode in ("status", "ap-stop", "disconnect", "profiles", "restore", "boot", "passwd"):
+    for mode in (
+        "status",
+        "ap-stop",
+        "disconnect",
+        "profiles",
+        "restore",
+        "boot",
+        "passwd",
+    ):
         radio.add_parser(mode)
     radio.add_parser("forget").add_argument("role", choices=(*ROLES, "all"))
     return root
@@ -1062,7 +1421,11 @@ def parser():
 
 def arguments(program, argv):
     """Support common Onion command spellings without granting arbitrary pad access."""
-    if program == "omega2-ctrl":
+    if program == "expled":
+        argv = ["dock", "rgb", *argv]
+    elif program == "power-dock":
+        argv = ["dock", "battery", *argv]
+    elif program == "omega2-ctrl":
         if not argv or argv[0] != "gpiomux":
             raise ValueError("Usage: omega2-ctrl gpiomux get [group] | set group mode")
         argv = ["mux", *argv[1:]]
@@ -1092,9 +1455,11 @@ def arguments(program, argv):
             argv = ["gpio", *argv]
         elif program == "fast-gpio" and len(argv) == 4 and argv[0] == "pwm":
             by_pad = {str(pin): channel for channel, pin in PWM_PADS.items()}
-            if argv[1] in by_pad:
+            if argv[1] not in {str(p) for p in docks.candidates(carrier(), MUX)}:
+                raise ValueError("Reserved or unavailable PWM pin")
+            if argv[1] in by_pad and mux_mode(docks.BY_PIN[int(argv[1])]) != "gpio":
                 argv = ["pwm", "set", *argv[2:], "--channel", str(by_pad[argv[1]])]
-            elif argv[1] in {str(pin) for pin in PINS}:
+            elif argv[1] in {str(pin) for pin in docks.PADS}:
                 argv = ["soft-pwm", *argv[1:]]
             else:
                 raise ValueError("Reserved or unavailable PWM pin")
@@ -1114,11 +1479,13 @@ def main():
         sys.exit("Run omega as root")
     os.umask(0o077)
     RUN.mkdir(mode=0o700, exist_ok=True)
-    if args.func is arduino and args.mode == "serial":
-        arduino(args)
-    lock_name = {wifi: "wifi.lock", ethernet: "wifi.lock", led: "led.lock"}.get(args.func, "lock")
+    lock_name = {wifi: "wifi.lock", ethernet: "wifi.lock", led: "led.lock"}.get(
+        args.func, "lock"
+    )
     with (RUN / lock_name).open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if args.expect_dock and args.expect_dock != carrier():
+            raise RuntimeError("Dock selection changed. Refresh and retry")
         args.func(args)
 
 

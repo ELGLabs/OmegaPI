@@ -4,6 +4,8 @@
 import ctypes as c
 import fcntl
 import os
+
+import omega_docks
 import platform
 
 from .onionI2C import integer
@@ -37,6 +39,7 @@ class SpiDev:
             raise RuntimeError("Already open")
         fd = os.open("/dev/spidev0.1", os.O_RDWR)
         try:
+            omega_docks.require_bus("spi_cs1", "spi_cs1")
             # Linux MIPS _IOW('k', 1, __u8), mode 0 on this controller.
             fcntl.ioctl(fd, 0x80016B01, bytearray([0]))
         except BaseException:

@@ -2,6 +2,14 @@
 
 These observations apply to one MT7688 module with a 128 MiB RAM / 32 MiB NOR configuration, an Onion Arduino Dock 2, a CH340 UART0 console and a 7.44 GiB SDHC card. The original firmware reports the board as an Omega2+. The first experiments used an OpenWrt extroot on the card. Later tests used a dedicated Debian card.
 
+## Dock controls in v0.6.0
+
+We updated an existing v0.5.0 installation over CH340 with the [offline installer](console.md#update-a-persistent-card). The host and board agreed on the 1,815,312-byte package digest. The installer backed up changed application files. Its post-checks found the same SSH and AP processes, certificate, wireless profiles and workspace contents. The Wi-Fi scan through the installed console returned two networks.
+
+The [GPIO Tool](docks.md) backend on Debian 12.15 reported nine profiles and the Arduino Dock 2 map with GPIO18 next to ground. GPIO19 and the ISP signals were excluded from regular outputs. The older installed kernel reported PWM0 on GPIO18 and UART1/2 in serial mode. The inspection left GPIO lines free. The current sketch was left in place.
+
+The Linux 7.4 simulator checked GPIO ownership, active-low RGB, the Power Dock 2 indicator command and a read-only ISP model. The optional ATmega328P sketch was compiled and tested against a simulated serial peer. Physical Expansion Dock RGB, battery readings, external wiring and ATmega pin levels require separate bench tests.
+
 ## Console v0.5.0 on a Persistent card
 
 The [in-place update](console.md#update-a-persistent-card) was tested over UART from Console v0.4.2 on Debian 12.15. The 1,776,812-byte archive matched the [published v0.5.0 package](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.5.0) byte for byte. The installer made a backup and restarted the web service. The board stayed powered on with the existing kernel, SD partitions, U-Boot and AVR sketch.

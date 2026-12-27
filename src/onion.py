@@ -16,8 +16,10 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import available_timezones
 
+import omega_docks
+
 OMEGA = "/usr/local/sbin/omega"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 ETC = Path("/etc")
 MDNS = Path("/usr/local/sbin/omega-mdns")
 RELEASES = "https://api.github.com/repos/ELGLabs/OmegaPI/releases/latest"
@@ -146,7 +148,13 @@ def clock_status(refresh=False):
 
 
 def pwm(values):
-    if len(values) not in (2, 3) or values[0] not in ("0", "2", "3"):
+    if len(values) not in (2, 3) or values[0] not in ("0", "1", "2", "3"):
+        raise ValueError("Choose PWM channel 0, 1, 2 or 3")
+    if (
+        values[0] == "1"
+        and 19 in omega_docks.reserved(omega_docks.selected())
+        and omega_docks.current("uart1") != "pwm01"
+    ):
         raise ValueError("Use channel 0, 2 or 3. GPIO19 is reserved for the Dock.")
     if len(values) == 2 and values[1] == "disable":
         return ["pwm", "off", "--channel", values[0]]
@@ -215,7 +223,7 @@ def main(argv):
         nargs="?",
         help="Compatibility only. Debian reads its IANA zone database.",
     )
-    for name in ("status", "gpio", "wifi", "led", "arduino", "w1"):
+    for name in ("status", "gpio", "wifi", "led", "arduino", "w1", "mux", "dock"):
         sub.add_parser(name, add_help=False).add_argument(
             "params", nargs=argparse.REMAINDER
         )

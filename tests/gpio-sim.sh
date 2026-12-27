@@ -73,6 +73,21 @@ omega gpio direction 0
 if gpioctl dirout-high 19 2>/dev/null; then exit 13; fi
 if omega gpio set 11 1 2>/dev/null; then exit 14; fi
 if fast-gpio set 9 1 2>/dev/null; then exit 15; fi
+test "$(omega dock get)" = arduino-2
+if power-dock -q2 2>/dev/null; then exit 29; fi
+if expled 0xff0000 2>/dev/null; then exit 30; fi
+omega dock set expansion --confirm
+expled 0xff0000
+test "$(cat /sys/class/gpio/gpio17/value)" = 0
+test "$(cat /sys/class/gpio/gpio16/value)" = 1
+test "$(cat /sys/class/gpio/gpio15/value)" = 1
+if omega dock set arduino-2 --confirm 2>/dev/null; then exit 31; fi
+expled release
+omega dock set power-2 --confirm
+power-dock -q2
+if gpioctl dirout-high 16 2>/dev/null; then exit 32; fi
+omega dock set arduino-2 --confirm
+echo DOCK-PROFILE-PASS
 # The simulated AVR starts disconnected. Confirm a no-write probe returns
 # through AVRDUDE's no-response path and releases all four ISP pins.
 if omega arduino signature >/tmp/isp.log 2>&1; then exit 16; fi

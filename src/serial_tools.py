@@ -8,9 +8,10 @@ import re
 import subprocess
 import sys
 import time
-from pathlib import Path
 from functools import reduce
 from operator import xor
+
+import omega_docks
 
 PORTS = {"dock": "/dev/ttyS1", "uart2": "/dev/ttyS2", "gps": "/dev/ttyACM0"}
 BAUD = (1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400)
@@ -63,12 +64,8 @@ def read_sample(port, baud):
     import serial
 
     device = PORTS[port]
-    if (
-        port == "uart2"
-        and Path("/sys/bus/platform/devices/omega-mux-uart2/mode").read_text().strip()
-        != "uart"
-    ):
-        raise RuntimeError("Select UART mode before using ttyS2")
+    if port!="gps":
+        omega_docks.require_bus("uart1" if port=="dock" else "uart2","uart")
     if (
         subprocess.run(
             ["fuser", device], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
