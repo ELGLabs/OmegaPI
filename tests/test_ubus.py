@@ -58,6 +58,53 @@ class OnionBus(unittest.TestCase):
             compat.ubus(omega, ["call", "onion", "status", "[" * 1200])
         self.run_hw.assert_not_called()
 
+    def test_iwinfo_reads_live_board_interfaces(self):
+        self.assertEqual(self.call("devices", {}, "iwinfo"), {"devices": []})
+        (omega.WLAN.parent / "wlan0").mkdir()
+        (omega.WLAN.parent / "ap0").mkdir()
+        self.assertEqual(
+            self.call("devices", {}, "iwinfo")["devices"], ["ap0", "wlan0"]
+        )
+        master = (
+            "Interface ap0\n\twiphy 0\n\taddr 02:00:00:00:00:01\n"
+            "\tssid Omega-ABCD\n\tchannel 8 (2447 MHz), width: 20 MHz\n"
+            "\ttxpower 17.00 dBm\n"
+        )
+        client = (
+            "Connected to 02:00:00:00:00:aa (on wlan0)\n\tSSID: Router 1\n"
+            "\tfreq: 2447\n\tsignal: -62 dBm\n"
+        )
+        self.run_hw.return_value.stdout = master
+        result = self.call("info", {"device": "ra0"}, "iwinfo")
+        self.assertEqual(result["mode"], "Master")
+        self.assertEqual(result["ssid"], "Omega-ABCD")
+        self.assertEqual(result["frequency"], 2447)
+        self.assertEqual(result["channel"], 8)
+        self.assertEqual(result["txpower"], 17)
+        self.assertNotIn("signal", result)
+        self.run_hw.return_value.stdout = client
+        result = self.call("info", {"device": "apcli0"}, "iwinfo")
+        self.assertEqual(result["signal"], -62)
+        self.assertEqual(result["bssid"], "02:00:00:00:00:AA")
+        with contextlib.redirect_stdout(io.StringIO()) as text:
+            compat.iwinfo(omega, ["apcli0", "info"])
+        self.assertIn('ESSID: "Router 1"', text.getvalue())
+        self.assertIn("Mode: Client  Channel: 8", text.getvalue())
+        self.run_hw.return_value.stdout = "Not connected.\n"
+        self.assertEqual(
+            self.call("info", {"device": "wlan0"}, "iwinfo"), {"mode": "Client"}
+        )
+        for call in self.run_hw.call_args_list:
+            self.assertIn(call.args[3], ("link", "info"))
+        for options in (
+            {"device": "lan0"},
+            {"device": {}},
+            {},
+            {"device": "ap0", "other": 0},
+        ):
+            with self.assertRaises(ValueError):
+                self.call("info", options, "iwinfo")
+
     def test_wifi_json_only_over_stdin(self):
         self.run_hw.return_value.stdout = json.dumps(
             {"results": [{"channel": 6, "signal": -31, "ssid": "Test"}]}

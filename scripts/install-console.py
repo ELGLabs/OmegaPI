@@ -49,7 +49,9 @@ NEW_ALIASES = {
 ALIASES.update(NEW_ALIASES)
 DOCK_ALIASES = {"expled": "omega", "power-dock": "omega"}
 ALIASES.update(DOCK_ALIASES)
-UTILITY_ALIASES = {name: "omega-compat" for name in ("block", "urlencode", "urldecode")}
+UTILITY_ALIASES = {
+    name: "omega-compat" for name in ("block", "urlencode", "urldecode", "iwinfo")
+}
 UTILITY_ALIASES["gpioIrq"] = "omega"
 ALIASES.update(UTILITY_ALIASES)
 # Shipped as part of the base OS since v0.2. Only replace stock files.

@@ -10,6 +10,8 @@ cat /run/omega-wifi.log
 grep -qx ready /run/omega-wifi-start
 ssid=$(awk -F: '{print "Omega-" toupper($5$6)}' /sys/class/net/wlan0/address)
 iw dev ap0 info | grep -F "ssid $ssid"
+iwinfo ra0 info | grep -F "ESSID: \"$ssid\""
+ubus call iwinfo info '{"device":"ra0"}' | grep -F '"mode": "Master"'
 avahi-daemon --check
 grep -ixF "$ssid.local" /run/omegapi/mdns
 ip -br addr show dev ap0 | grep -F '192.168.3.1/24'
@@ -117,6 +119,8 @@ echo CLOCK-PASS
 ubus call network.interface.wwan status | grep -F '"address": "192.0.2.'
 printf '%s\n' test-downstream | omega wifi ap OmegaPI-downstream --password-stdin --address 192.168.9.1
 iw dev ap0 info | grep -F 'channel 8 '
+ubus call iwinfo info '{"device":"apcli0"}' | grep -F '"channel": 8'
+iwinfo apcli0 info | grep -F 'ESSID: "OmegaPI-upstream"'
 test -f /run/omegapi/sharing.json
 omega-web status
 mkdir -p /etc/netns/peer

@@ -182,6 +182,19 @@ ubus call onion fast-gpio '{"command":"read","params":{"gpio":2}}'
 
 On a free GPIO, `set-direction` accepts `input` or `output` in `params.value`. Output starts at logical zero. `set` requires output mode. Use `release` when finished. The Dock profile still applies. `rgb-led` accepts `set` with a six-digit `params.colour` on an Expansion Dock. `omega-led` accepts `set_trigger`. An explicit `ubus call onion i2c-scan` probes the bus. Check attached devices before probing. No method runs arbitrary scripts or installs firmware.
 
+### Read the current radio state
+
+The development branch supports the [iwinfo status display](https://github.com/openwrt/iwinfo/blob/fddb86425d7ac61b7366a43236647ab7756768cc/iwinfo_cli.c) and the local [devices and info calls](https://github.com/openwrt/rpcd/blob/469d7852316ef692805396d8af744ec43604b842/iwinfo.c). They use Debian's `iw` to report the active channel and association. Missing fields stay absent when the driver has no measurement.
+
+```sh
+iwinfo ra0 info
+iwinfo apcli0 info
+ubus call iwinfo devices
+ubus call iwinfo info '{"device":"apcli0"}'
+```
+
+Use `onion doctor` for a report without network names and addresses. The compatibility commands use their own process and do not start an RPC listener.
+
 ## Console installation commands
 
 The [older Console guide](https://docs.onion.io/omega2-docs/console-series-installing-the-console.html) uses this sequence. The Debian image already contains the application, so these commands work offline. On a Persistent card, run them to verify the bundled assets and start the console on an active access point.

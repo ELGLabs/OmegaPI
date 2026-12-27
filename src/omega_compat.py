@@ -46,6 +46,7 @@ TIMEZONE = Path("/etc/timezone")
 
 SERVICES = {
     "gps": ("info",),
+    "iwinfo": ("devices", "info"),
     "i2c_exp": ("status", "pwm-exp", "relay-exp", "oled-exp"),
     "system": ("board", "info"),
     "network.device": ("status",),
@@ -154,6 +155,87 @@ def network_devices(hw, data):
             data["name"], {"present": False, "up": False, "name": data["name"]}
         )
     return result
+
+
+RADIOS = {"ra0": "ap0", "apcli0": "wlan0", "ap0": "ap0", "wlan0": "wlan0"}
+
+
+def radio_info(hw, method, data):
+    """Read only the board's own live interfaces. Do not trigger a scan."""
+    if method == "devices":
+        fields(data, ())
+        return {
+            "devices": [
+                name for name in ("ap0", "wlan0") if (hw.WLAN.parent / name).is_dir()
+            ]
+        }
+    fields(data, ("device",), ("device",))
+    if not isinstance(data["device"], str) or data["device"] not in RADIOS:
+        raise ValueError("Use ap0, wlan0, ra0 or apcli0")
+    iface = RADIOS[data["device"]]
+    if not (hw.WLAN.parent / iface).is_dir():
+        raise ValueError(f"{iface} is not active")
+
+    def read(command):
+        return hw.run(
+            "iw", "dev", iface, command, capture_output=True, text=True, timeout=5
+        ).stdout
+
+    info = read("info")
+    result = {"mode": "Master" if iface == "ap0" else "Client"}
+    phy = re.search(r"^[ \t]*wiphy (\d+)$", info, re.MULTILINE)
+    if phy:
+        result["phy"] = "phy" + phy[1]
+    power = re.search(r"^[ \t]*txpower (-?\d+)(?:\.\d+)? dBm", info, re.MULTILINE)
+    if power:
+        result["txpower"] = int(power[1])
+    if iface == "ap0":
+        match = re.search(r"^[ \t]*ssid ([^\n\r]+)$", info, re.MULTILINE)
+        bssid = re.search(r"^[ \t]*addr ([a-fA-F0-9:]{17})$", info, re.MULTILINE)
+        freq = re.search(r"^[ \t]*channel \d+ \((\d+) MHz\)", info, re.MULTILINE)
+    else:
+        link = read("link")
+        match = re.search(r"^[ \t]*SSID: ([^\n\r]+)$", link, re.MULTILINE)
+        bssid = re.search(r"^Connected to ([a-fA-F0-9:]{17}) ", link, re.MULTILINE)
+        freq = re.search(r"^[ \t]*freq: (\d+)", link, re.MULTILINE)
+        signal = re.search(r"^[ \t]*signal: (-?\d+) dBm", link, re.MULTILINE)
+        if signal:
+            result["signal"] = int(signal[1])
+    if match:
+        ssid = omega_network.decode_ssid(match[1])
+        if ssid:
+            result["ssid"] = ssid
+    if bssid:
+        result["bssid"] = bssid[1].upper()
+    if freq and freq[1] in omega_network.FREQUENCIES:
+        result["frequency"] = int(freq[1])
+        result["channel"] = (int(freq[1]) - 2407) // 5
+    return result
+
+
+def iwinfo(hw, argv):
+    if argv in (["--help"], ["-h"]):
+        print("iwinfo [ap0|wlan0|ra0|apcli0 [info]]")
+        return
+    if len(argv) > 2 or (len(argv) == 2 and argv[1] != "info"):
+        raise ValueError("Use iwinfo DEVICE info for local wireless status")
+    devices = argv[:1] or radio_info(hw, "devices", {})["devices"]
+    for name in devices:
+        item = radio_info(hw, "info", {"device": name})
+        ssid = (
+            json.dumps(item["ssid"], ensure_ascii=False)
+            if "ssid" in item
+            else "unknown"
+        )
+        print(f"{name:9} ESSID: {ssid}")
+        print("          Access Point:", item.get("bssid", "Not-Associated"))
+        band = f" ({item['frequency'] / 1000:.3f} GHz)" if "frequency" in item else ""
+        print(
+            f"          Mode: {item['mode']}  Channel: {item.get('channel', 'unknown')}{band}"
+        )
+        for key, label in (("txpower", "Tx-Power"), ("signal", "Signal")):
+            if key in item:
+                print(f"          {label}: {item[key]} dBm")
 
 
 def onion_gpio(hw, payload, fast=False):
@@ -544,6 +626,8 @@ def query(hw, service, method, data=None):
         return onion_call(hw, method, data)
     if service == "network.device":
         return network_devices(hw, data)
+    if service == "iwinfo":
+        return radio_info(hw, method, data)
     fields(data, ())
     if service == "network.interface":
         return {
@@ -958,6 +1042,8 @@ def main(program, argv):
         return ubus(hw, argv)
     if program == "block":
         return block_info(hw, argv)
+    if program == "iwinfo":
+        return iwinfo(hw, argv)
     if os.geteuid():
         raise ValueError("Run uci as root")
     os.umask(0o077)
