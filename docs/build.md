@@ -31,7 +31,7 @@ The full build also produces [OmegaPI-console.tar.xz](console.md#update-a-persis
 from the same application files and Debian packages. Its installer recognizes the stock application files
 on v0.3.0, v0.4.1 and v0.4.2 Persistent cards. It does not replace the kernel or bootloader.
 
-For layout and interaction checks, follow the [Chromium test instructions](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI/omegapi#browser-checks). This test uses a local board fixture. It covers the VI and EN layouts, app switching, dropped requests and Android keyboard events. Separate Android 16 emulator checks with Chrome and WebView 133 exercised login, rotation, scrolling, a sample Wi-Fi scan, terminal input and a multiline file save. These browser tests use simulated devices. The MIPS tests below exercise Debian and the actual web service.
+For layout and interaction checks, follow the [Chromium test instructions](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI/omegapi#browser-checks). The Actions workflow runs these checks separately in Chrome on Ubuntu with a loopback HTTPS fixture and an echo terminal. It covers the VI and EN layouts, app switching, dropped requests and Android keyboard events. Separate Android 16 emulator checks with Chrome and WebView 133 exercised login, rotation, scrolling, a sample Wi-Fi scan, terminal input and a multiline file save. These browser tests use simulated devices. The MIPS tests below exercise Debian and the actual web service.
 
 ## Kernel source
 

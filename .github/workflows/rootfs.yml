@@ -29,6 +29,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  console:
+    name: Console · desktop and Android input
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Check out the requested revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the pinned console and run its offline browser tests
+        run: |
+          work=$(mktemp -d)
+          bash scripts/build-console.sh "$work"
+          python3.12 -m venv "$work/venv"
+          "$work/venv/bin/python" -m pip install --disable-pip-version-check \
+            --require-hashes --only-binary=:all: -r tests/browser-requirements.txt
+          export CHROMIUM="$(command -v google-chrome)"
+          "$CHROMIUM" --version
+          "$work/venv/bin/python" -Bu "$work/Onion-Console/omegapi/tests/browser.py"
+
   build:
     name: U-Boot, Linux and Debian · build and boot
     runs-on: ubuntu-24.04
