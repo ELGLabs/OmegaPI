@@ -181,8 +181,10 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
             expect(b"root@omegapi:~# ")
 
         try:
+            expect(b"OMEGAPI-INIT Waiting for ")
             if attempt == "sd-ram":
                 expect(b"OMEGAPI-IMAGE CRC and length OK")
+                expect(b"OMEGAPI-ROOT RAM session.")
                 expect(b"Debian release 12.")
                 expect(b"PID 1 executable /usr/sbin/init")
                 expect(b"Root filesystem overlay")
@@ -191,6 +193,7 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
                 check(b"grep -q ' / overlay ' /proc/mounts")
             elif attempt == "mismatch":
                 expect(b"OMEGAPI-DISK No matching ext4 UUID")
+                expect(b"OMEGAPI-ROOT RAM session.")
                 expect(b"Root filesystem overlay")
                 sign_in()
                 check(
@@ -204,6 +207,8 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
                 if whole_card:
                     expect(b"Carrier /dev/sda1 ext4 ro,noload")
                 expect(b"Debian ext4 persistent root")
+                if b"RAM session." in buf or b"RAM trial." in buf:
+                    raise RuntimeError("Persistent boot reported a temporary root")
                 sign_in()
                 if usb:
                     check(

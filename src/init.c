@@ -28,7 +28,7 @@ static void delay_ms(unsigned ms)
 static void die(const char *why)
 {
     int e=errno;
-    printf("\nOMEGAPI-ERROR %s (errno %d). Rebooting to stock in 20 seconds.\n",why,e);
+    printf("\nOMEGAPI-ERROR %s (errno %d). Requesting restart in 20 seconds.\n",why,e);
     delay_ms(20000);
     puts("OMEGAPI-RESTART requested");
     int rc=reboot(LINUX_REBOOT_CMD_RESTART);
@@ -70,7 +70,7 @@ static void putfile(const char *path, const char *data)
 int main(int argc,char **argv,char **envp)
 {
     if (getpid()!=1) return 2;
-    puts("\nOMEGAPI-INIT RAM trial. Waiting for " CARRIER);
+    puts("\nOMEGAPI-INIT Waiting for " CARRIER);
     must(mount("devtmpfs","/dev","devtmpfs",MS_NOSUID,"mode=0755"),"devtmpfs");
     must(mount("proc","/proc","proc",MS_NOSUID|MS_NODEV|MS_NOEXEC,0),"proc");
     must(mount("sysfs","/sys","sysfs",MS_NOSUID|MS_NODEV|MS_NOEXEC,0),"sysfs");
@@ -103,6 +103,7 @@ int main(int argc,char **argv,char **envp)
         close(fd);
         must(umount2("/sd", 0), "detach SD carrier");
     } else {
+        puts("OMEGAPI-ROOT RAM session. Changes will be lost at power off.");
         int loop=open("/dev/loop0",O_RDONLY);
         must(loop,"open loop");
         must(ioctl(loop,LOOP_SET_FD,fd),"assign loop");

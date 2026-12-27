@@ -133,7 +133,11 @@ image_id = (
 )
 need(data[32:64] == image_id.encode() + b"\0", "kernel to SD root mapping")
 raw = lzma.decompress(data[64:], format=lzma.FORMAT_ALONE)
-need(b"OMEGAPI-INIT RAM trial." in raw, "initramfs")
+need(
+    b"OMEGAPI-INIT RAM trial." in raw
+    or (b"OMEGAPI-INIT Waiting for " in raw and b"OMEGAPI-ROOT RAM session." in raw),
+    "initramfs",
+)
 need(b"Linux version 7.4.0-omegapi" in raw, "Linux build")
 need(f"/sd/omegapi-bookworm/{name_for(payload)}".encode() in raw, "SD path")
 if "debian-usb.ext4.xz" in verified:

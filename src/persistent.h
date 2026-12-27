@@ -85,18 +85,23 @@ static const char *persistent_root(void)
         puts("OMEGAPI-DISK No matching ext4 UUID. Staying in RAM.");
         return NULL;
     }
-    if (mount(dev, "/newroot", "ext4", MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC, "noload"))
+    if (mount(dev, "/newroot", "ext4", MS_RDONLY|MS_NOSUID|MS_NODEV|MS_NOEXEC, "noload")) {
+        printf("OMEGAPI-DISK Cannot check %s (errno %d). Staying in RAM.\n", dev, errno);
         return NULL;
+    }
     int ok = root_is_ready();
     must(umount2("/newroot", 0), "detach disk check");
     if (!ok || matching_disk(dev, sel + 4) != 1) {
         puts("OMEGAPI-DISK Unmatched root marker. Staying in RAM.");
         return NULL;
     }
-    if (mount(dev, "/newroot", "ext4", MS_NOATIME, "errors=remount-ro"))
+    if (mount(dev, "/newroot", "ext4", MS_NOATIME, "errors=remount-ro")) {
+        printf("OMEGAPI-DISK Cannot mount %s (errno %d). Staying in RAM.\n", dev, errno);
         return NULL;
+    }
     if (!root_is_ready()) {
         must(umount2("/newroot", 0), "detach disk after journal replay");
+        puts("OMEGAPI-DISK Root changed after journal replay. Staying in RAM.");
         return NULL;
     }
     printf("OMEGAPI-DISK Writable Debian root on %s\n", dev);
