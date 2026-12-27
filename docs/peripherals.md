@@ -82,6 +82,7 @@ These entry points cover common [GPIO commands](https://docs.onion.io/omega2-doc
 | Command | Supported forms |
 | --- | --- |
 | `gpioctl` | `dirin`, `dirout`, `dirout-high`, `dirout-low`, `get`, `set`, `clear`, `release` followed by the pin number |
+| `gpioIrq PIN` | Development branch. Watch a free input for both edges until Ctrl+C. See [Onion’s example](https://github.com/OnionIoT/gpioIrq). |
 | `fast-gpio` | `set-input PIN`, `set-output PIN`, `get-direction PIN`, `read PIN`, `set PIN 0` or `set PIN 1`, `release PIN` |
 | `fast-gpio pwm PIN HZ PERCENT` | Software PWM in GPIO mode. For compatibility with older cards, pads 18–21 can also use a selected hardware PWM mode. Use `omega pwm off --channel N` to stop hardware PWM. |
 | `omega2-ctrl gpiomux` | `get`, `set pwm0 gpio`, `set pwm0 pwm`, `set uart2 uart`, `set uart2 gpio`, `set uart2 pwm23` |
@@ -94,6 +95,18 @@ These entry points cover common [GPIO commands](https://docs.onion.io/omega2-doc
 Use `fast-gpio -q` for silent success or `-u` to read the [Onion JSON fields](https://github.com/OnionIoT/fast-gpio/tree/2da7fb642e25d5af24cea293e109da551cb57895). For example, `fast-gpio -u read 2` returns `{"cmd": "Read", "pin": 2, "val": "1"}` on a high input with normal polarity. A failed command still reports an error and exits nonzero.
 
 `omega gpio polarity 2` reports the current interpretation. Use `omega gpio active-low 2` to make a low level read as 1, or `omega gpio active-high 2` to return to normal. The setting applies to reads and writes until you release the line. Stop software PWM before changing polarity. Python supports the [Onion GPIO calls](https://github.com/OnionIoT/onion-gpio-sysfs/tree/3e9fd2d232b5b764f69f831695a0fb9e3a853b2b) `setActiveLow()`, `setActiveHigh()`, `getActiveLow()` and `setOutputDirection(initial=0)`. A polarity query leaves a free pin unclaimed.
+
+### Watch a button or sensor on the development branch
+
+Use a free input with a defined idle level. Check the selected Dock and mux first. A line already exported by an application, PWM, 1-Wire or another watcher stays with its owner. `gpioIrq 2` and `omega gpio watch 2` wait for both edges on GPIO2. Press Ctrl+C to stop.
+
+For a bounded sample, the following command stops after two rising edges or ten seconds. Each JSON line includes the pin, edge, value and kernel timestamp in nanoseconds. A timeout without an edge prints nothing. Time is relative to boot.
+
+```sh
+omega gpio watch 2 --edge rising --count 2 --timeout 10 -j
+```
+
+The watcher uses Debian's libgpiod. It releases the line on exit. It does not run a command when the pin changes.
 
 ### Software PWM
 

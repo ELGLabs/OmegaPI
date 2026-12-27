@@ -136,6 +136,7 @@ def check_idle(groups):
             if (
                 (GPIO / f"gpio{pin}").exists()
                 or (RUN / f"soft-pwm-{pin}").exists()
+                or watching(pin)
                 or (ONEWIRE.is_file() and read(ONEWIRE) == str(pin))
             ):
                 raise RuntimeError(f"Release GPIO{pin} before switching")
@@ -200,7 +201,11 @@ def select_dock(name):
         return
     # Changing a profile must neither drive a pin nor rewire a running bus.
     for pin in docks.PADS:
-        if (GPIO / f"gpio{pin}").exists() or (RUN / f"soft-pwm-{pin}").exists():
+        if (
+            (GPIO / f"gpio{pin}").exists()
+            or (RUN / f"soft-pwm-{pin}").exists()
+            or watching(pin)
+        ):
             raise RuntimeError(f"Release GPIO{pin} before changing Dock")
     if ONEWIRE.is_file() and read(ONEWIRE) != "off":
         raise RuntimeError("Run omega w1 off before changing Dock")
@@ -241,6 +246,8 @@ def check_pin(pin, output=False):
         raise RuntimeError(f"Select 'omega mux set {group} gpio' first")
     if ONEWIRE.is_file() and read(ONEWIRE) == str(pin):
         raise RuntimeError("Run omega w1 off before using this pin")
+    if watching(pin):
+        raise RuntimeError(f"Stop watching GPIO{pin} first")
     check_bank(pin)
 
 
@@ -365,6 +372,83 @@ def pin_info(pin, directory, direction):
             return str(line.get_value())
         finally:
             line.release()
+
+
+def watching(pin):
+    # The kernel drops the lock if a watcher is killed. A stale file is harmless.
+    try:
+        with (RUN / f"watch-{pin}").open("rb") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except FileNotFoundError:
+        pass
+    except BlockingIOError:
+        return True
+    return False
+
+
+def watch_events(line, args, rising):
+    stop = time.monotonic() + args.timeout if args.timeout else None
+    fd = line.event_get_fd()
+    count = 0
+    if not args.json:
+        print(
+            f"Watching GPIO{args.pin} ({args.edge}). Press Ctrl+C to stop.", flush=True
+        )
+    while not args.count or count < args.count:
+        wait = max(0, stop - time.monotonic()) if stop is not None else None
+        if wait == 0 or not select.select([fd], [], [], wait)[0]:
+            return
+        event = line.event_read()
+        high = event.type == rising
+        edge = "rising" if high else "falling"
+        if args.json:
+            print(
+                json.dumps(
+                    dict(
+                        pin=args.pin,
+                        edge=edge,
+                        value=int(high),
+                        timestamp_ns=event.sec * 1_000_000_000 + event.nsec,
+                    )
+                ),
+                flush=True,
+            )
+        else:
+            print(
+                f"GPIO {args.pin} interrupt occurred ({edge}), value {int(high)}",
+                flush=True,
+            )
+        count += 1
+
+
+def watch_gpio(args, lock):
+    """Request a free input, then let other commands use unrelated pins."""
+    if not 0 <= args.count <= 1000000 or not 0 <= args.timeout <= 86400:
+        raise ValueError("Choose 0–1000000 events and 0–86400 seconds")
+    pin = args.pin
+    check_pin(pin)
+    if (GPIO / f"gpio{pin}").exists() or (RUN / f"soft-pwm-{pin}").exists():
+        raise RuntimeError(f"Release GPIO{pin} before watching it")
+    import gpiod
+
+    request = {
+        "both": gpiod.LINE_REQ_EV_BOTH_EDGES,
+        "rising": gpiod.LINE_REQ_EV_RISING_EDGE,
+        "falling": gpiod.LINE_REQ_EV_FALLING_EDGE,
+    }[args.edge]
+    with (RUN / f"watch-{pin}").open("a") as guard:
+        fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        label = f"10000600.gpio-bank{pin // 32}"
+        with gpiod.Chip(label, gpiod.Chip.OPEN_BY_LABEL) as chip:
+            line = chip.get_line(pin % 32)
+            line.request(consumer="omega-watch", type=request)
+            try:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                watch_events(line, args, gpiod.LineEvent.RISING_EDGE)
+            except KeyboardInterrupt:
+                pass
+            finally:
+                line.release()
 
 
 def stop_soft_pwm(pin):
@@ -1467,6 +1551,13 @@ def parser():
     software.add_argument("hz", type=int)
     software.add_argument("percent", type=int)
     pins.add_parser("list")
+    watch = pins.add_parser("watch", help="Wait for edges on a free GPIO input")
+    watch.set_defaults(func=watch_gpio)
+    watch.add_argument("pin", type=int, choices=enabled)
+    watch.add_argument("--edge", choices=("both", "rising", "falling"), default="both")
+    watch.add_argument("--count", type=int, default=0, help="Stop after N edges")
+    watch.add_argument("--timeout", type=int, default=0, help="Stop after N seconds")
+    watch.add_argument("-j", "--json", action="store_true")
     for action in [
         "get",
         "set",
@@ -1609,6 +1700,8 @@ def arguments(program, argv):
         argv = ["mux", *argv[1:]]
     elif program == "arduino-dock":
         argv = ["arduino", *argv]
+    elif program == "gpioIrq":
+        argv = ["gpio", "watch", *argv]
     elif program in ("gpioctl", "fast-gpio"):
         forms = {
             "gpioctl": {
@@ -1668,7 +1761,10 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX)
         if args.expect_dock and args.expect_dock != carrier():
             raise RuntimeError("Dock selection changed. Refresh and retry")
-        args.func(args)
+        if args.func is watch_gpio:
+            watch_gpio(args, lock)
+        else:
+            args.func(args)
 
 
 if __name__ == "__main__":

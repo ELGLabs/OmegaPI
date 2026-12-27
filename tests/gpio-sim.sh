@@ -57,6 +57,38 @@ ubus call onion fast-gpio '{"command":"read","params":{"gpio":0}}' | grep -F '"v
 if ubus call onion gpio '{"command":"set-direction","params":{"gpio":"19","value":"output"}}' 2>/dev/null; then exit 32; fi
 omega gpio release 0
 test ! -d /sys/class/gpio/gpio0
+# Request interrupts through libgpiod. Let gpio-sim drive both edges.
+set -- /sys/devices/platform/gpio-sim.*/gpiochip0/sim_gpio2/pull
+test "$#" = 1 && test -f "$1"
+pull=$1
+echo pull-down >"$pull"
+gpioIrq 2 --count 2 --timeout 45 -j >/tmp/watch-events &
+watch=$!
+for i in $(seq 1 60); do
+    if gpioinfo gpiochip0 | grep -q 'omega-watch'; then break; fi
+    sleep .1
+done
+gpioinfo gpiochip0 | grep 'omega-watch'
+if omega gpio set 2 1 2>/dev/null; then exit 34; fi
+if omega dock set expansion --confirm 2>/dev/null; then exit 35; fi
+omega gpio direction 0
+echo pull-up >"$pull"
+for i in $(seq 1 60); do test -s /tmp/watch-events && break; sleep .1; done
+echo pull-down >"$pull"
+wait "$watch"
+python3 - <<'PY'
+import json
+with open("/tmp/watch-events") as stream:
+    up, down = map(json.loads, stream)
+assert up["pin"] == down["pin"] == 2
+assert (up["edge"], up["value"]) == ("rising", 1)
+assert (down["edge"], down["value"]) == ("falling", 0)
+assert 0 < up["timestamp_ns"] <= down["timestamp_ns"]
+PY
+omega gpio watch 2 --edge rising --timeout 1 -j >/tmp/no-events
+test ! -s /tmp/no-events
+test ! -d /sys/class/gpio/gpio2
+echo GPIO-IRQ-PASS
 fast-gpio pwm 14 5 50
 test -e /run/omegapi/soft-pwm-14
 python3 - <<'PY'

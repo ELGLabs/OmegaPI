@@ -16,7 +16,7 @@ install -d "$bin" "$site" "$lib/public" "$dest/etc/pam.d" "$dest/usr/share/doc/o
 install -m755 src/omega.py "$site/omegapi_hw.py"
 install -m755 src/omega-ssh "$bin/omega-ssh"
 install -m644 src/{omega_network,omega_docks,onionGpio}.py "$site/"
-for name in expled power-dock; do ln -s omega "$bin/$name"; done
+for name in expled power-dock gpioIrq; do ln -s omega "$bin/$name"; done
 install -m755 src/onion.py "$bin/onion"
 install -m755 src/serial_tools.py "$bin/omega-serial"
 install -m755 src/omega_compat.py "$bin/omega-compat"

@@ -2,6 +2,7 @@
 """Onion CLI and Python GPIO operations on private simulated files."""
 
 import contextlib
+import fcntl
 import importlib
 import io
 import json
@@ -9,7 +10,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import omega
@@ -74,6 +75,47 @@ class GpioCompatibility(unittest.TestCase):
         (omega.RUN / "pin-2").unlink()
         self.assertEqual(self.pin.setActiveLow(), -1)
         self.assertEqual(self.pin.getActiveLow(), 0)
+
+    def test_interrupts_report_the_edge_not_a_later_value(self):
+        args = omega.arguments("gpioIrq", ["2", "-j", "--count", "2"])
+        self.assertIs(args.func, omega.watch_gpio)
+        line = Mock()
+        line.event_read.side_effect = [
+            Mock(type=1, sec=34, nsec=5),
+            Mock(type=2, sec=34, nsec=9),
+        ]
+        line.event_get_fd.return_value = 42
+        output = io.StringIO()
+        with (
+            patch.object(omega.select, "select", return_value=([42], [], [])),
+            contextlib.redirect_stdout(output),
+        ):
+            omega.watch_events(line, args, 1)
+        self.assertEqual(
+            list(map(json.loads, output.getvalue().splitlines())),
+            [
+                dict(pin=2, edge="rising", value=1, timestamp_ns=34000000005),
+                dict(pin=2, edge="falling", value=0, timestamp_ns=34000000009),
+            ],
+        )
+        line.get_value.assert_not_called()
+
+    def test_watcher_releases_only_its_line(self):
+        with (omega.RUN / "watch-2").open("a") as guard:
+            fcntl.flock(guard, fcntl.LOCK_EX)
+            with self.assertRaisesRegex(RuntimeError, "watching"):
+                omega.check_pin(2)
+            omega.check_pin(0)
+            with self.assertRaisesRegex(RuntimeError, "Release GPIO2"):
+                omega.select_dock("expansion")
+        omega.check_pin(2)
+        self.assertFalse(omega.watching(2))
+        self.export()
+        with self.assertRaisesRegex(RuntimeError, "Release GPIO2"):
+            omega.watch_gpio(omega.arguments("gpioIrq", ["2"]), None)
+        self.assertTrue(self.directory.exists())
+        with self.assertRaisesRegex(ValueError, "seconds"):
+            omega.watch_gpio(omega.arguments("gpioIrq", ["2", "--timeout", "-1"]), None)
 
     def test_fast_gpio_output_modes(self):
         self.export()
