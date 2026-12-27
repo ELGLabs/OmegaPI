@@ -19,6 +19,8 @@ Select [the correct Power Dock](docks.md#power-dock) before lighting the battery
 
 ## Additional apps
 
+On the development branch, the GPS app and `omega-serial gps` combine matching RMC and GGA samples for a single UTC fix. Available fields include altitude in metres, satellite count, speed in km/h and course in degrees. `ubus call gps info` provides the [Onion ogps](https://github.com/OnionIoT/ogps/tree/9f93b8269519d81f5f874574b5329909cac0315c) string fields and reports missing measurements as empty strings. No GPS daemon runs in the background.
+
 - **Sensor Monitor** plots A0–A3 on the ADC Expansion. Choose the switch address, then select **Start monitoring**. The browser keeps up to 30 samples for CSV export. `adc-exp -j all` reads the four inputs in sequence.
 - **SparkFun Qwiic** supports [BME280](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf) temperature, humidity and pressure at 0x76 or 0x77 and the [AMG8833](https://cdn.sparkfun.com/assets/4/1/c/0/1/Grid-EYE_Datasheet.pdf) 8 × 8 temperature grid at 0x68 or 0x69. Check the attached device first. These addresses can also belong to other peripherals. The BME280 may be woken briefly for a reading. Use `qwiic-exp bme280 --address 0x77` or `qwiic-exp amg8833 --address 0x69`. Other modules in the [original catalog](https://github.com/OnionIoT/OOS-App-Sparkfun-Qwiic/tree/1c9d1b919d4bb19c811b77a97954db0a97f7a850) have no controls in this build.
 - **Webcam** requires an MJPEG-capable USB camera at `/dev/video0`. `omega-camera >frame.jpg` saves one frame. Time-lapse saves 2–120 numbered JPEGs in a new workspace folder with 2–3600 seconds between frames. A new capture waits for the previous one. Switching apps stops future captures.

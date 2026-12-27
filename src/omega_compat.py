@@ -410,7 +410,7 @@ def query(hw, service, method, data=None):
     if service == "system" and method == "info":
         return system_info()
     if service == "gps" and method == "info":
-        return json.loads(
+        fix = json.loads(
             hw.run(
                 "/usr/local/sbin/omega-serial",
                 "gps",
@@ -419,6 +419,19 @@ def query(hw, service, method, data=None):
                 timeout=15,
             ).stdout
         )
+        if not fix.get("signal"):
+            return {"signal": False}
+        # One fresh local sample. Keep structured numbers in omega-serial,
+        # and match the string fields used by ogps on the ubus adapter.
+        return {
+            **fix,
+            "age": 0,
+            "latitude": f"{fix['latitude']:.6f}",
+            "longitude": f"{fix['longitude']:.6f}",
+            "elevation": str(fix.get("altitude", "")),
+            "course": str(fix.get("course", "")),
+            "speed": str(fix.get("speed", "")),
+        }
     if service == "system" and method == "board":
         return {
             "hostname": socket.gethostname(),

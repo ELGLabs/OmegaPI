@@ -18,7 +18,8 @@ BAUD = (1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400)
 
 
 def coordinate(text, direction, negative, limit):
-    if not re.fullmatch(r"[0-9]{4,5}(?:\.[0-9]+)?", text):
+    width = 4 if limit == 90 else 5
+    if not re.fullmatch(rf"[0-9]{{{width}}}(?:\.[0-9]+)?", text):
         raise ValueError("Invalid GPS coordinate")
     degrees, minutes = divmod(float(text), 100)
     if minutes >= 60 or degrees + minutes / 60 > limit:
@@ -49,23 +50,65 @@ def parse_nmea(raw):
             "latitude": coordinate(lat, ns, "S", 90),
             "longitude": coordinate(lon, ew, "W", 180),
         }
+        if rmc:
+            if re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", fields[7]):
+                result["speed"] = round(float(fields[7]) * 1.852, 3)
+            if (
+                re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", fields[8])
+                and float(fields[8]) < 360
+            ):
+                result["course"] = float(fields[8])
         if not rmc and fields[7].isdigit():
             result["satellites"] = int(fields[7])
-        if not rmc and re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", fields[9]):
+        if (
+            not rmc
+            and len(fields) > 10
+            and fields[10] == "M"
+            and re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", fields[9])
+        ):
             result["altitude"] = float(fields[9])
-        if re.fullmatch(r"\d{6}(?:\.\d+)?", fields[1]):
+        if re.fullmatch(r"(?:[01]\d|2[0-3])[0-5]\d[0-5]\d(?:\.\d+)?", fields[1]):
             result["utc"] = fields[1]
         return result
     except ValueError:
         return None
 
 
+def fix_time(utc):
+    whole, _, fraction = utc.partition(".")
+    return whole, fraction.rstrip("0")
+
+
+def read_fix(stream):
+    """Combine concurrent GGA and RMC data without mixing different fixes."""
+    deadline = time.monotonic() + 4
+    sample = None
+    kind = None
+    while time.monotonic() < deadline:
+        line = stream.read_until(b"\n", 128)
+        result = parse_nmea(line)
+        if result is None:
+            continue
+        if not result["signal"]:
+            sample = None
+            continue
+        sentence = line.strip()[3:6]
+        if sample and sentence != kind and result.get("utc") and sample.get("utc"):
+            if fix_time(result["utc"]) == fix_time(sample["utc"]):
+                return {**sample, **result}
+        if sample is not None:
+            return result
+        sample, kind = result, sentence
+        deadline = min(deadline, time.monotonic() + 1.2)
+    return sample or {"signal": False}
+
+
 def read_sample(port, baud):
     import serial
 
     device = PORTS[port]
-    if port!="gps":
-        omega_docks.require_bus("uart1" if port=="dock" else "uart2","uart")
+    if port != "gps":
+        omega_docks.require_bus("uart1" if port == "dock" else "uart2", "uart")
     if (
         subprocess.run(
             ["fuser", device], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
@@ -76,12 +119,7 @@ def read_sample(port, baud):
     with serial.Serial(device, baudrate=baud, timeout=0.45, exclusive=True) as stream:
         if port != "gps":
             return {"text": stream.read(4096).decode("utf-8", "replace")}
-        deadline = time.monotonic() + 4
-        while time.monotonic() < deadline:
-            result = parse_nmea(stream.read_until(b"\n", 128))
-            if result and result["signal"]:
-                return result
-    return {"signal": False}
+        return read_fix(stream)
 
 
 def main(argv):

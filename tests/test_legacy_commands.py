@@ -114,6 +114,24 @@ class LegacyCommands(unittest.TestCase):
             )
             run.return_value.stdout = '{"signal":false}'
             self.assertFalse(compat.query(omega, "gps", "info")["signal"])
+            run.return_value.stdout = json.dumps(
+                dict(
+                    signal=True,
+                    latitude=12.5,
+                    longitude=-34.25,
+                    altitude=150.4,
+                    course=274.2,
+                    speed=18.52,
+                )
+            )
+            fix = compat.query(omega, "gps", "info")
+            self.assertEqual(
+                (fix["age"], fix["elevation"], fix["course"], fix["speed"]),
+                (0, "150.4", "274.2", "18.52"),
+            )
+            self.assertEqual(
+                (fix["latitude"], fix["longitude"]), ("12.500000", "-34.250000")
+            )
             with self.assertRaises(ValueError):
                 compat.query(omega, "other", "info")
 
