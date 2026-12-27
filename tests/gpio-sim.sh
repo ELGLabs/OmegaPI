@@ -42,6 +42,10 @@ gpioctl dirout-low 0
 fast-gpio read 0 | grep -qx "> Read GPIO0: 0"
 test "$(omega gpio get 0)" = 0
 fast-gpio get-direction 0 | grep -qx "> Get direction GPIO0: output"
+fast-gpio -u read 0 | python3 -c 'import sys,json; assert json.load(sys.stdin)==dict(cmd="Read",pin=0,val="0")'
+test -z "$(fast-gpio -q get-direction 0)"
+fast-gpio -u set 0 1 | python3 -c 'import sys,json; assert json.load(sys.stdin)==dict(cmd="Set",pin=0,val="1")'
+test "$(omega gpio get 0)" = 1
 fast-gpio set 0 1
 test "$(omega gpio get 0)" = 1
 gpioctl dirin 0

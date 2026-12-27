@@ -291,6 +291,9 @@ def rgb(color):
         check_pin(pin, True)
         if (GPIO / f"gpio{pin}").exists() and not (RUN / f"pin-{pin}").exists():
             raise RuntimeError(f"GPIO{pin} is in use")
+        polarity = GPIO / f"gpio{pin}/active_low"
+        if not release and polarity.exists() and read(polarity) != "0":
+            raise RuntimeError(f"Release GPIO{pin} before using the RGB LED")
     if release:
         for pin in docks.RGB:
             gpio(argparse.Namespace(pin=pin, mode="release"))
@@ -393,6 +396,8 @@ def soft_pwm(args, quiet=False):
         gpio(
             argparse.Namespace(mode="set", pin=args.pin, value=int(args.percent == 100))
         )
+        if not quiet and getattr(args, "command", "") == "fast-gpio":
+            fast_result(args, f"{args.hz}Hz with {args.percent}% duty")
         return
     if min(args.percent, 100 - args.percent) * 100 < args.hz:
         raise ValueError(
@@ -435,7 +440,27 @@ def soft_pwm(args, quiet=False):
         gpio(argparse.Namespace(mode="release", pin=pin))
         raise
     if not quiet:
-        print(f"Software PWM on GPIO{pin}: {args.hz} Hz, {args.percent}%")
+        if getattr(args, "command", "") == "fast-gpio":
+            fast_result(args, f"{args.hz}Hz with {args.percent}% duty")
+        else:
+            print(f"Software PWM on GPIO{pin}: {args.hz} Hz, {args.percent}%")
+
+
+def fast_result(args, value):
+    """Match the text and JSON returned by Onion's fast-gpio utility."""
+    label = {
+        "read": "Read",
+        "get-direction": "Get direction",
+        "set-input": "Set direction",
+        "set-output": "Set direction",
+        "set": "Set",
+        "pwm": "Set PWM",
+        "release": "Release",
+    }[args.fast_action]
+    if args.fast_format == "json":
+        print(json.dumps({"cmd": label, "pin": args.fast_pin, "val": str(value)}))
+    elif args.fast_format != "quiet":
+        print(f"> {label} GPIO{args.fast_pin}: {value}")
 
 
 def gpio(args, quiet=False):
@@ -448,26 +473,41 @@ def gpio(args, quiet=False):
     check_pin(pin, args.mode == "set")
     directory = GPIO / f"gpio{pin}"
     owned = RUN / f"pin-{pin}"
+    if args.mode == "polarity":
+        # A query must never export or change the direction of a free pin.
+        value = read(directory / "active_low") if directory.is_dir() else "0"
+        if not quiet:
+            print("active-low" if value == "1" else "active-high")
+        return value
     if args.mode in ("get", "direction"):
         value = pin_info(pin, directory, args.mode == "direction")
         command = getattr(args, "command", "")
         if args.mode == "direction":
             value = {"in": "input", "out": "output"}[value]
-            if command == "fast-gpio":
-                value = f"> Get direction GPIO{pin}: {value}"
         elif command == "gpioctl":
             value = f"Pin {pin} is " + ("HIGH" if value == "1" else "LOW")
-        elif command == "fast-gpio":
-            value = f"> Read GPIO{pin}: {value}"
         if not quiet:
-            print(value)
+            if command == "fast-gpio":
+                fast_result(args, value)
+            else:
+                print(value)
         return value
+    if args.mode not in ("set", "input", "release", "active-low", "active-high"):
+        raise ValueError("Unsupported GPIO operation")
+    if (
+        args.mode in ("active-low", "active-high")
+        and (RUN / f"soft-pwm-{pin}").exists()
+    ):
+        raise RuntimeError("Stop software PWM before changing polarity")
     stop_soft_pwm(pin)
     if args.mode == "release":
-        if owned.exists() and directory.is_dir():
-            write(directory / "direction", "in")
-            write(GPIO / "unexport", pin)
+        if owned.exists():
+            if directory.is_dir():
+                write(directory / "direction", "in")
+                write(GPIO / "unexport", pin)
             owned.unlink()
+        if not quiet and getattr(args, "command", "") == "fast-gpio":
+            fast_result(args, "released")
         return
     if directory.exists() and not owned.exists():
         raise RuntimeError("GPIO already exported by another application")
@@ -475,18 +515,35 @@ def gpio(args, quiet=False):
         write(GPIO / "export", pin)
         owned.touch(mode=0o600)
         wait_for(lambda: (directory / "direction").exists(), "GPIO export failed")
-    # Request the initial output level in the direction transaction.
+    if args.mode in ("active-low", "active-high"):
+        write(directory / "active_low", int(args.mode == "active-low"))
+        return
+    # Sysfs 'high' and 'low' select raw levels. The value file, in
+    # contrast, always honours active_low. Keep both operations logical.
     if args.mode == "input":
         write(directory / "direction", "in")
     else:
-        write(directory / "direction", "high" if args.value else "low")
+        low = directory / "active_low"
+        inverted = low.exists() and read(low) == "1"
+        write(
+            directory / "direction", "high" if bool(args.value) != inverted else "low"
+        )
+    if not quiet and getattr(args, "command", "") == "fast-gpio":
+        fast_result(
+            args,
+            {"set-input": "input", "set-output": "output"}.get(
+                args.fast_action, getattr(args, "value", None)
+            ),
+        )
 
 
 def pwm(args):
     number = args.channel
     if args.mode == "set":
         routes = docks.pwm_routes({g: mux_mode(g) for g in PWM_GROUPS}, carrier())
-        if number not in routes:
+        if number not in routes or (
+            hasattr(args, "fast_pin") and routes[number] != args.fast_pin
+        ):
             group = docks.BY_PIN[PWM_PADS[number]]
             mode = "pwm" if number < 2 else "pwm23"
             raise RuntimeError(
@@ -517,6 +574,8 @@ def pwm(args):
     write(channel / "period", period)
     write(channel / "duty_cycle", period * args.percent // 100)
     write(channel / "enable", 1)
+    if getattr(args, "command", "") == "fast-gpio":
+        fast_result(args, f"{args.hz}Hz with {args.percent}% duty")
 
 
 MORSE = dict(zip(
@@ -1318,7 +1377,16 @@ def parser():
     software.add_argument("hz", type=int)
     software.add_argument("percent", type=int)
     pins.add_parser("list")
-    for action in ["get", "set", "input", "direction", "release"]:
+    for action in [
+        "get",
+        "set",
+        "input",
+        "direction",
+        "release",
+        "active-low",
+        "active-high",
+        "polarity",
+    ]:
         pin = pins.add_parser(action)
         pin.add_argument("pin", type=int, choices=enabled)
         if action == "set":
@@ -1421,6 +1489,21 @@ def parser():
 
 def arguments(program, argv):
     """Support common Onion command spellings without granting arbitrary pad access."""
+    if program == "fast-gpio":
+        options = argparse.ArgumentParser(
+            prog=program,
+            allow_abbrev=False,
+            usage="fast-gpio [-q | -u] {read,set,set-input,set-output,get-direction,pwm,release} PIN [VALUE | HZ PERCENT]",
+        )
+        output = options.add_mutually_exclusive_group()
+        output.add_argument("-q", "--quiet", action="store_true")
+        output.add_argument("-u", "--ubus", action="store_true")
+        options.add_argument("-v", "--verbose", action="store_true")
+        opts, argv = options.parse_known_args(argv)
+        if len(argv) < 2 or not re.fullmatch(r"[0-9]{1,2}", argv[1]):
+            raise ValueError(options.format_usage().strip())
+        fast_action, pin = argv[0], int(argv[1])
+        argv[1] = str(pin)
     if program == "expled":
         argv = ["dock", "rgb", *argv]
     elif program == "power-dock":
@@ -1470,6 +1553,10 @@ def arguments(program, argv):
             raise ValueError(f"Unsupported {program} command. See omega gpio --help")
     args = parser().parse_args(argv)
     args.command = program
+    if program == "fast-gpio":
+        args.fast_action = fast_action
+        args.fast_pin = pin
+        args.fast_format = "json" if opts.ubus else "quiet" if opts.quiet else "text"
     return args
 
 

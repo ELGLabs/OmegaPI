@@ -89,6 +89,12 @@ These entry points cover common [GPIO commands](https://docs.onion.io/omega2-doc
 
 `dirout` and `set-output` start low. Use `dirout-high` for an initial high level.
 
+### GPIO scripts on the development branch
+
+Use `fast-gpio -q` for silent success or `-u` to read the [Onion JSON fields](https://github.com/OnionIoT/fast-gpio/tree/2da7fb642e25d5af24cea293e109da551cb57895). For example, `fast-gpio -u read 2` returns `{"cmd": "Read", "pin": 2, "val": "1"}` on a high input with normal polarity. A failed command still reports an error and exits nonzero.
+
+`omega gpio polarity 2` reports the current interpretation. Use `omega gpio active-low 2` to make a low level read as 1, or `omega gpio active-high 2` to return to normal. The setting applies to reads and writes until you release the line. Stop software PWM before changing polarity. Python supports the [Onion GPIO calls](https://github.com/OnionIoT/onion-gpio-sysfs/tree/3e9fd2d232b5b764f69f831695a0fb9e3a853b2b) `setActiveLow()`, `setActiveHigh()`, `getActiveLow()` and `setOutputDirection(initial=0)`. A polarity query leaves a free pin unclaimed.
+
 ### Software PWM
 
 Use **PWM Control → Software PWM** or `fast-gpio pwm 14 50 25` for a 50 Hz, 25% duty cycle on a free GPIO14. This is for indicator LEDs. Linux scheduling affects timing. Use hardware PWM for precise timing and servos.

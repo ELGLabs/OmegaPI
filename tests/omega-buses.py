@@ -13,7 +13,14 @@ assert Path("/sys/kernel/config/gpio-sim/gpio-device/live").read_text().strip() 
 import onionGpio
 from OmegaExpansion import onionI2C, onionSpi
 
-pin = onionGpio.OnionGpio(2)
+pin = onionGpio.OnionGpio(gpio=2, verbose=0)
+assert pin.gpio == pin.gpioNumber == 2
+assert pin.getActiveLow() == 0
+assert not Path("/sys/class/gpio/gpio2").exists()
+assert pin.setActiveLow() == 0 and pin.getActiveLow() == 1
+assert pin.setOutputDirection(initial=1) == 0 and pin.getValue() == 1
+assert pin.setActiveHigh() == 0 and pin.getValue() == 0
+assert pin.setOutputDirection(defaultValue=0) == 0
 assert pin.setOutputDirection(1) == 0
 assert pin.getDirection() == "out" and pin.getValue() == 1
 assert pin.setValue(0) == 0 and pin.getValue() == 0

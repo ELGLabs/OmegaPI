@@ -9,12 +9,19 @@ import omegapi_hw as hw
 
 
 class OnionGpio:
-    def __init__(self, gpioNumber):
+    def __init__(self, gpioNumber=None, verbose=0, *, gpio=None):
+        if gpio is not None:
+            if gpioNumber is not None:
+                raise ValueError("Specify one GPIO")
+            gpioNumber = gpio
         if type(gpioNumber) is not int or gpioNumber not in hw.docks.candidates(
             hw.carrier(), hw.MUX
         ):
             raise ValueError("This GPIO is reserved or unavailable")
         self.gpioNumber = gpioNumber
+        self.gpio = gpioNumber
+        self.verbose = verbose
+        self.path = str(hw.GPIO / f"gpio{gpioNumber}")
 
     def _call(self, op, value=None):
         if os.geteuid():
@@ -43,8 +50,23 @@ class OnionGpio:
     def setInputDirection(self):
         return self._change("input")
 
-    def setOutputDirection(self, defaultValue=0):
-        return self._change("set", defaultValue)
+    def setOutputDirection(self, initial=-1, *, defaultValue=None):
+        if defaultValue is not None:
+            if initial != -1:
+                return -1
+            initial = defaultValue
+        return self._change(
+            "set", 0 if type(initial) is int and initial == -1 else initial
+        )
+
+    def getActiveLow(self):
+        return int(self._call("polarity"))
+
+    def setActiveHigh(self):
+        return self._change("active-high")
+
+    def setActiveLow(self):
+        return self._change("active-low")
 
     def setValue(self, value):
         return self._change("set", value)
