@@ -150,12 +150,22 @@ wifi reload
 | Writable field | Values |
 | --- | --- |
 | `system.@system[0].hostname` | One DNS label, up to 63 characters |
+| `system.ntp.enabled` | `0` or `1` on a full image. Changes both the running client and the SysV startup setting. The bundled service is a client only. |
 | `system.@led[0].trigger` | `default-on`, `none`, `heartbeat`, `timer` |
 | `network.wlan.ipaddr` | `192.168.N.1`, with N from 0 to 255 |
 | `wireless.ap.hidden` or `wireless.@wifi-iface[0].hidden` | `0` or `1` |
 | `wireless.radio0.channel` | 1–11 when offline. The router controls the channel when joined. |
 | `wireless.sta.disabled` | `0` or `1` for the entire saved station list |
 | `wireless.radio0.disabled` | `1` suppresses both AP and station during restore. Use UART to set it back to `0`, commit and reload. |
+
+## Network time
+
+Use [Settings](console.md#check-the-time) or `onion -j time status` to check the local clock. On a full image, `uci show system.ntp` shows the startup choice and `enable_server=0`. The Debian client uses its packaged time pool and can accept NTP sources from DHCP. It provides no UDP server. To turn synchronization off on a Persistent card, run the commands below. Use `1` to turn it back on.
+
+```sh
+uci set system.ntp.enabled=0
+uci commit system
+```
 
 ## Local MQTT
 

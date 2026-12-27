@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import urllib.request
+from datetime import datetime
 from pathlib import Path
 from zoneinfo import available_timezones
 
@@ -115,6 +116,35 @@ def release_info():
     }
 
 
+def clock_status(refresh=False):
+    """Only contact the local Debian client. Keep UTC and local offsets explicit."""
+    available = (ETC / "chrony/conf.d/omegapi.conf").is_file()
+    enabled = available and any((ETC / "rc2.d").glob("S*chrony"))
+    cli = ["/usr/bin/chronyc", "-n", "-h", "/run/chrony/chronyd.sock"]
+    running = synced = False
+    if available:
+        try:
+            if refresh:
+                subprocess.run([*cli, "refresh"], capture_output=True, check=True, timeout=6)
+            result = subprocess.run([*cli, "-c", "tracking"], capture_output=True, text=True, timeout=5)
+            fields = result.stdout.strip().split(",")
+            running = result.returncode == 0 and len(fields) >= 13
+            synced = running and fields[-1] in ("Normal", "Insert second", "Delete second")
+        except (OSError, subprocess.SubprocessError):
+            if refresh:
+                raise ValueError("Time service unavailable") from None
+    if refresh and not running:
+        raise ValueError("Use the full image with the time client enabled")
+    return {
+        "timezone": (ETC / "timezone").read_text().strip(),
+        "local": datetime.now().astimezone().isoformat(timespec="seconds"),
+        "available": available,
+        "enabled": enabled,
+        "running": running,
+        "synchronized": synced,
+    }
+
+
 def pwm(values):
     if len(values) not in (2, 3) or values[0] not in ("0", "2", "3"):
         raise ValueError("Use channel 0, 2 or 3. GPIO19 is reserved for the Dock.")
@@ -172,7 +202,7 @@ def main(argv):
         "params", nargs="+", metavar="CHANNEL DUTY HZ | CHANNEL disable"
     )
     zone = sub.add_parser("time")
-    zone.add_argument("action", choices=("list", "get", "set"))
+    zone.add_argument("action", choices=("list", "get", "set", "status", "refresh"))
     zone.add_argument("zone", nargs="?")
     zone.add_argument(
         "posix",
@@ -203,7 +233,10 @@ def main(argv):
             return 0
         if args.action == "set":
             configure_zone(args.zone)
-        result = {"timezone": Path("/etc/timezone").read_text().strip()}
+        if args.action in ("status", "refresh"):
+            result = clock_status(refresh=args.action == "refresh")
+        else:
+            result = {"timezone": (ETC / "timezone").read_text().strip()}
     elif args.topic == "ethernet":
         command = [OMEGA, "ethernet", args.action]
         if not args.t and args.action != "check":

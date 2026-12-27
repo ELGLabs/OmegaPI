@@ -42,6 +42,14 @@ install -m755 /work/src/rc.local etc/rc.local
 install -m755 /work/src/omega-first-boot /work/src/omega-mdns usr/local/sbin/
 install -m644 /work/src/avahi-daemon.conf etc/avahi/avahi-daemon.conf
 install -m644 /work/src/omegapi.service etc/avahi/services/omegapi.service
+# The factory RTC may be missing. Keep the stock Debian time pool and
+# start only a client. The local chronyc socket works without a UDP listener.
+cat >etc/chrony/conf.d/omegapi.conf <<'TIME'
+port 0
+cmdport 0
+TIME
+grep -qx 'confdir /etc/chrony/conf.d' etc/chrony/chrony.conf
+compgen -G 'etc/rc2.d/S*chrony' >/dev/null
 # Local sensor and automation clients can exchange messages without an uplink.
 cat >etc/mosquitto/conf.d/omegapi.conf <<'MQTT'
 listener 1883 127.0.0.1

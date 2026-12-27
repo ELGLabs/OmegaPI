@@ -98,6 +98,17 @@ ip netns exec router dnsmasq --conf-file=/dev/null --interface=uplink --bind-int
     --dhcp-range=192.0.2.10,192.0.2.19,255.255.255.0,1h --dhcp-leasefile=/tmp/upstream.leases
 printf '%s\n' test-upstream | omega wifi connect OmegaPI-upstream --password-stdin
 ip -4 route show default dev wlan0 | grep -F 192.0.2.1
+# This source only exists inside the simulated upstream network. The
+# production daemon is a client and has no server or command UDP listener.
+ip netns exec router chronyd -x -4 'local stratum 4' 'bindaddress 192.0.2.1' \
+    'allow 192.0.2.0/24' 'pidfile /run/chrony/simulated.pid' \
+    'cmdport 0' 'bindcmdaddress /run/chrony/simulated.sock'
+chronyc -n add server 192.0.2.1 iburst minpoll 2 maxpoll 4
+chronyc -n waitsync 30 0 0 2
+onion -j time status | grep -F '"synchronized": true'
+chronyc -n delete 192.0.2.1
+kill "$(cat /run/chrony/simulated.pid)"
+echo CLOCK-PASS
 ubus call network.interface.wwan status | grep -F '"address": "192.0.2.'
 printf '%s\n' test-downstream | omega wifi ap OmegaPI-downstream --password-stdin --address 192.168.9.1
 iw dev ap0 info | grep -F 'channel 8 '

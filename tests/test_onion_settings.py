@@ -59,3 +59,30 @@ class SettingsTests(unittest.TestCase):
                 self.assertRaises(ValueError),
             ):
                 onion.release_info()
+
+    def test_clock_status_and_refresh(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(onion, "ETC", Path(tmp)),
+            patch.object(onion.subprocess, "run") as run,
+        ):
+            etc = Path(tmp)
+            (etc / "timezone").write_text("Etc/UTC\n")
+            self.assertFalse(onion.clock_status()["available"])
+            with self.assertRaises(ValueError):
+                onion.clock_status(refresh=True)
+            run.assert_not_called()
+            (etc / "chrony/conf.d").mkdir(parents=True)
+            (etc / "chrony/conf.d/omegapi.conf").touch()
+            (etc / "rc2.d").mkdir()
+            (etc / "rc2.d/S02chrony").touch()
+            run.return_value.returncode = 0
+            run.return_value.stdout = "0," * 13 + "Not synchronised\n"
+            v = onion.clock_status()
+            self.assertTrue(v["running"] and v["enabled"])
+            self.assertFalse(v["synchronized"])
+            run.return_value.stdout = "1," * 13 + "Normal\n"
+            self.assertTrue(onion.clock_status(refresh=True)["synchronized"])
+            self.assertEqual(run.call_args_list[-2].args[0][-1], "refresh")
+            run.return_value.returncode = 1
+            self.assertFalse(onion.clock_status()["synchronized"])

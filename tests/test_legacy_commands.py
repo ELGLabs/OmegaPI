@@ -116,3 +116,42 @@ class LegacyCommands(unittest.TestCase):
             self.assertFalse(compat.query(omega, "gps", "info")["signal"])
             with self.assertRaises(ValueError):
                 compat.query(omega, "other", "info")
+
+    def test_ntp_flags_and_committed_service(self):
+        level = omega.PROFILES / "rc2.d"
+        level.mkdir()
+        cfg = omega.PROFILES / "client.conf"
+        with (
+            patch.object(compat, "CHRONY", cfg),
+            patch.object(compat, "RUNLEVEL", level),
+            patch.object(omega, "run") as run,
+        ):
+            with self.assertRaisesRegex(ValueError, "full OmegaPI image"):
+                self.command("set", "system.ntp.enabled=0")
+            cfg.touch()
+            self.assertEqual(self.command("get", "system.ntp.enable_server"), "0")
+            self.assertEqual(self.command("get", "system.ntp.enabled"), "0")
+            for value in ["enabled=2", "enable_server=1", "server=test"]:
+                with self.assertRaises(ValueError):
+                    self.command("set", "system.ntp." + value)
+            self.command("set", "system.ntp.enabled=1")
+            self.assertEqual(self.command("get", "system.ntp.enabled"), "1")
+            run.assert_not_called()
+            self.command("commit", "system")
+            self.assertEqual(
+                [c.args for c in run.call_args_list],
+                [
+                    ("/usr/sbin/update-rc.d", "chrony", "enable"),
+                    ("/etc/init.d/chrony", "start"),
+                ],
+            )
+            (level / "S02chrony").touch()
+            self.command("set", "system.ntp.enabled=0")
+            run.reset_mock()
+            run.side_effect = [None, OSError("Failed to stop"), None]
+            with self.assertRaises(OSError):
+                self.command("commit")
+            self.assertEqual(
+                run.call_args.args, ("/usr/sbin/update-rc.d", "chrony", "enable")
+            )
+            self.assertIn("system.ntp.enabled=0", self.command("changes"))

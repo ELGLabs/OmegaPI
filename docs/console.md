@@ -57,6 +57,12 @@ Connect again, then use `ssh root@192.168.9.1` and **https://192.168.9.1/**. The
 
 **Manage apps** has two levels. Checkboxes hide shortcuts in this browser. **Remove** and **Install** change the available optional apps for the whole board. Bundled code stays on disk so apps can be restored offline. This [Onion Console port](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI) follows the [OnionOS and legacy Console workflows](onion-0.3.4.md).
 
+## Check the time
+
+Choose **Settings → Check board clock**. The full image runs the Debian chrony client. **Waiting for a time source** means the clock has not synchronized. Connect a router with Internet access or configure a local time server in `/etc/chrony/sources.d/`. Changing the time zone only changes the displayed local time.
+
+An older card updated with just the console can still show the board clock. It will report the time client as unavailable if the full image service is absent.
+
 ## Command line
 
 Run `wifisetup` for the [Onion-style menu](https://docs.onion.io/omega2-docs/connecting-to-wifi-networks-command-line.html). From SSH, stage changes until you are ready to disconnect.
@@ -81,6 +87,7 @@ Enter the passphrase at the hidden prompt. The legacy `-password` flag exposes i
 | Check versions | `onion os version`, `oupgrade -v` or `oupgrade -c` for an online check |
 | Read addresses | `ubus call network.interface.wlan status` and `ubus call network.interface.wwan status` |
 | Read the DNS name | `cat /run/omegapi/mdns` on full images with discovery running |
+| Clock | `onion time status` or `onion time refresh` to resolve time sources again |
 | Time zone | `onion time list`, `onion time get` or `onion time set Asia/Ho_Chi_Minh` |
 | Check Ethernet | `onion ethernet check` |
 | Check GPIO and pin mux | `gpioctl get 14`, `fast-gpio read 14`, `omega2-ctrl gpiomux get` |
@@ -92,7 +99,7 @@ GPIO19 is reserved for Arduino reset. Use Debian `apt` for packages. The [suppor
 
 ## Update a Persistent card
 
-The development update supports stock v0.3.0, v0.4.1 and v0.4.2 Persistent cards with 32 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. It updates the SSH startup helper for custom AP addresses. New base services such as mDNS, MQTT, cron and the USB data monitor come with the full image.
+The development update supports stock v0.3.0, v0.4.1 and v0.4.2 Persistent cards with 32 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. It updates the SSH startup helper for custom AP addresses. New base services such as mDNS, MQTT, chrony, cron and the USB data monitor come with the full image.
 
 Save open work first. Updating closes web sessions, including Terminal. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. It backs up changed files under `/var/backups/omegapi/` and restores them if the new console fails to start.
 

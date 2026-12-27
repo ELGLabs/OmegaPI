@@ -32,6 +32,9 @@ RADIO = omega_network.RADIO_DISABLED
 TRIGGERS = omega_network.LED_MODES
 CONFIGS = ("wireless", "network", "system")
 PENDING = "uci-pending.json"
+NTP = "system.ntp.enabled"
+CHRONY = Path("/etc/chrony/conf.d/omegapi.conf")
+RUNLEVEL = Path("/etc/rc2.d")
 
 
 def query(hw, service, method):
@@ -118,6 +121,11 @@ def canonical(key):
 def validate(hw, key, value):
     if key == ADDRESS:
         return omega_network.ap_address(value)
+    if key == NTP:
+        if not CHRONY.is_file():
+            raise ValueError("The time client requires the full OmegaPI image")
+        if value in ("0", "1"):
+            return value
     if key in (STA, RADIO, AP + ".hidden") and value in ("0", "1"):
         return value
     if key == "wireless.radio0.channel" and value in {str(i) for i in range(1, 12)}:
@@ -155,6 +163,10 @@ def read_options(hw):
         hw.check_storage()
         settings = omega_network.preferences(hw)
         data.update({k: settings[k] for k in (RADIO, STA, LED) if k in settings})
+    if CHRONY.is_file():
+        data["system.ntp"] = "timeserver"
+        data[NTP] = "1" if any(RUNLEVEL.glob("S*chrony")) else "0"
+        data["system.ntp.enable_server"] = "0"
     profiles = omega_network.manage(hw, {"role": "ap", "action": "list"})["results"]
     if profiles:
         profile = profiles[0]
@@ -203,6 +215,30 @@ def commit(hw, edits):
     if request:
         with contextlib.redirect_stdout(sys.stderr):
             omega_network.manage(hw, {"role": "ap", "action": "edit", **request})
+    if NTP in edits:
+        enable = edits[NTP] == "1"
+        was_enabled = any(RUNLEVEL.glob("S*chrony"))
+
+        def on_boot(active):
+            hw.run(
+                "/usr/sbin/update-rc.d",
+                "chrony",
+                "enable" if active else "disable",
+                capture_output=True,
+                timeout=15,
+            )
+
+        on_boot(enable)
+        try:
+            hw.run(
+                "/etc/init.d/chrony",
+                "start" if enable else "stop",
+                capture_output=True,
+                timeout=15,
+            )
+        except (OSError, subprocess.SubprocessError):
+            on_boot(was_enabled)
+            raise
     if HOST in edits:
         hw.run("/usr/local/sbin/onion", "hostname", "set", edits[HOST])
     if LED in edits:

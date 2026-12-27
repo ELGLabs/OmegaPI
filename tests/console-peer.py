@@ -122,6 +122,10 @@ def main():
     board = api("status")
     assert board["debian"].startswith("12.")
     assert "terminal" in board["desktop"]["installed"]
+    assert board["ethernet"]["mode"] == "off" and not board["usb"]
+    clock = api("settings", mode="clock")
+    assert clock["available"] and clock["running"] and clock["enabled"]
+    assert isinstance(clock["synchronized"], bool)
     assert (
         "gps" not in api("desktop", mode="remove", app="gps", confirm=True)["installed"]
     )

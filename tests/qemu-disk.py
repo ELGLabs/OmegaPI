@@ -217,6 +217,10 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
                 elif attempt == "initial":
                     check(b"echo persisted >/root/lab-check")
                     check(
+                        b"uci set system.ntp.enabled=0 && uci commit system && "
+                        b"uci get system.ntp.enabled | grep -qx 0"
+                    )
+                    check(
                         b"for n in $(seq 1 60); do test -s /run/omega-wifi-start && break; sleep 1; done; "
                         b"grep -qx ready /run/omega-wifi-start"
                     )
@@ -247,6 +251,11 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
                         b"for n in $(seq 1 60); do test -s /run/omega-wifi-start && break; sleep 1; done; grep -qx ready /run/omega-wifi-start"
                     )
                     check(b"sha256sum -c /root/host-check && test -s /run/omegapi/sshd.pid")
+                    check(
+                        b"! pidof chronyd && uci set system.ntp.enabled=1 && "
+                        b"uci commit system && uci get system.ntp.enabled | grep -qx 1 && "
+                        b"onion -j time refresh | grep -F '\"running\": true'"
+                    )
                     check(
                         b"iw dev ap0 info | grep -q 'channel 9 ' && omega wifi profiles | grep -qx 'ap saved'"
                     )
