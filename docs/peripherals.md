@@ -155,6 +155,28 @@ An ISP session resets the microcontroller temporarily. Signature, backup and ver
 
 For intentional ISP programming, see `omega arduino flash --help`. A write requires an explicit erase flag and a valid Intel HEX file. Flash and any Arduino bootloader can be erased, and EEPROM can be lost depending on fuses. This tool does not write fuse or lock settings. Ordinary boot and self-test leave the sketch alone.
 
+## USB data drives
+
+On the full image, plug in a USB drive, wait a few seconds and run `omega-usb list`. Like [Onion firmware 0.3.4](https://docs.onion.io/omega2-docs/usb-storage.html), the mount point is `/mnt/<partition>`. Look in **System → USB storage** or run the commands below. Replace `sda1` with your data partition.
+
+```sh
+omega-usb list
+ls -la /mnt/sda1
+omega-usb unmount sda1
+```
+
+The monitor mounts FAT, exFAT and ext4 partitions read-only. It disables execution, device files and set-ID bits. An ext4 mount skips journal replay. The monitor skips the running root disk, the boot card and existing mounts. It never runs files on a drive. Use `lsblk -f` and `findmnt /` to identify devices. An unpartitioned stick needs manual setup.
+
+To **write** to an identified, trusted data partition, unmount it first. After the copy, leave the directory and unmount it before disconnecting the drive.
+
+```sh
+omega-usb mount sda1 --write
+# Copy your files to /mnt/sda1 here.
+omega-usb unmount sda1
+```
+
+Use `omega-usb mount sda1` to mount it read-only again. To disable automatic mounting, create `/etc/omegapi/no-usb-automount` on a Persistent card. Removing that file enables it again. The marker affects future attachments. See `/run/omega-usb.log` for diagnostics. A [USB root](persistent-root.md) is always a separate boot decision.
+
 ## Wi-Fi and Ethernet
 
 OmegaPI follows Onion's [AP naming and addressing](https://docs.onion.io/omega2-docs/the-omega-and-wireless-connectivity.html), [initial Wi-Fi passphrase](https://docs.onion.io/omega2-docs/first-time-setup-command-line.html) and [SSH login](https://docs.onion.io/omega2-docs/connecting-to-the-omega-terminal.html). See [first boot](install.md#first-boot) for the exact prompts.
@@ -179,7 +201,9 @@ The last two commands ask for hidden passphrases. The station uses DHCP unless g
 
 ### Ethernet modes
 
-These development commands configure the external switch port `lan0` for the current session. Use `onion ethernet check` to inspect it. Run `onion ethernet off` before switching modes or changing Wi-Fi. If another program already owns the interface, leave its configuration in place.
+Run `onion ethernet check` to inspect the current and saved modes of `lan0`. The port starts unconfigured until you choose a mode. A **Persistent** card saves a successful selection for future boots. A RAM image keeps it for the session. Use `onion -t ethernet host` for a temporary change on either image.
+
+Run `onion ethernet off` to stop a mode and remove the saved choice. Use `onion -t ethernet off` to stop it until the next boot. Stop the current mode before switching or changing Wi-Fi. If another program owns the port, leave it in place. The saved setting is tried after Wi-Fi startup. A connected station takes precedence over a wired uplink. If the cable was absent at boot, connect it and repeat the command.
 
 | What you connect to the RJ45 port | Command | Result |
 | --- | --- | --- |

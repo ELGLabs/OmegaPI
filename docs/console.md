@@ -48,7 +48,7 @@ Connect again, then use `ssh root@192.168.9.1` and **https://192.168.9.1/**. The
 | Wi-Fi | Scan on both images. Save and prioritize routers on a Persistent card. Set the AP name, passphrase and preferred channel. **Apply changes** disconnects Wi-Fi, SSH and the web console. |
 | GPIO Tool and PWM Control | Read GPIOs or explicitly change a pin, LED, mux or PWM channel. Check the connected circuit before driving outputs. |
 | Arduino Dock | Check UART availability, reset the ATmega328P or read its signature. The last two actions interrupt the sketch. Use [the CLI](peripherals.md#arduino-dock-2) for serial monitoring and programming. |
-| System and Settings | Inspect storage, memory, uptime and devices. Set the hostname and time zone, check OmegaPI releases or restart after confirming the hostname. |
+| System and Settings | Inspect storage, memory, uptime, [USB data mounts](peripherals.md#usb-data-drives), the Ethernet link and active and saved modes. Set the hostname and time zone, check OmegaPI releases or restart after confirming the hostname. |
 | OLED Control, Relay Control and PWM Expansion | Choose the connected expansion and review the wiring before turning on an output. [Device instructions](expansions.md). |
 | Sensor Monitor, Power Dock 2, 1-Wire and SparkFun Qwiic | Plot all four ADC channels, export CSV, check battery voltage, read a registered thermometer or sample an AMG8833 or BME280. |
 | Webcam | Capture a USB MJPEG frame, preview live or save a sequence on a Persistent card. Preview and time-lapse stop when leaving the app. |
@@ -92,7 +92,7 @@ GPIO19 is reserved for Arduino reset. Use Debian `apt` for packages. The [suppor
 
 ## Update a Persistent card
 
-The development update supports stock v0.3.0, v0.4.1 and v0.4.2 Persistent cards with 32 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. It updates the SSH startup helper for custom AP addresses. New base services such as mDNS, MQTT and cron come with the full image.
+The development update supports stock v0.3.0, v0.4.1 and v0.4.2 Persistent cards with 32 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. It updates the SSH startup helper for custom AP addresses. New base services such as mDNS, MQTT, cron and the USB data monitor come with the full image.
 
 Save open work first. Updating closes web sessions, including Terminal. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. It backs up changed files under `/var/backups/omegapi/` and restores them if the new console fails to start.
 

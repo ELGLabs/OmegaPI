@@ -1,6 +1,12 @@
 # Omega2S hardware results
 
-These observations apply to one MT7688 module with a 128 MiB RAM / 32 MiB NOR configuration, an Onion Arduino Dock 2, a CH340 UART0 console and a 7.44 GiB SDHC card. The original firmware reports the board as an Omega2+. The card also hosts the OpenWrt extroot.
+These observations apply to one MT7688 module with a 128 MiB RAM / 32 MiB NOR configuration, an Onion Arduino Dock 2, a CH340 UART0 console and a 7.44 GiB SDHC card. The original firmware reports the board as an Omega2+. The first experiments used an OpenWrt extroot on the card. Later tests used a dedicated Debian card.
+
+## Later Persistent card and console
+
+A full card write over UART was verified by reading back all 7,990,149,120 bytes and comparing SHA-256. A normal power cycle booted Debian 12.15 on an ext4 root. The owner joined the AP and connected over SSH. After the console fixes, the owner also confirmed that an Android browser could scan nearby networks and open the apps. A local page loading successfully did not guarantee upstream reception. Check the antenna on custom hardware.
+
+These observations predate the bilingual launcher, new kernel drivers and USB data service. [Development tests](build.md#console-and-cli) use virtual peripherals and a local HTTPS server for those features. The timings below refer to the earlier RAM overlay.
 
 ## Automatic boot from power-on
 
