@@ -158,6 +158,19 @@ wifi reload
 | `wireless.sta.disabled` | `0` or `1` for the entire saved station list |
 | `wireless.radio0.disabled` | `1` suppresses both AP and station during restore. Use UART to set it back to `0`, commit and reload. |
 
+## Console installation commands
+
+The [older Console guide](https://docs.onion.io/omega2-docs/console-series-installing-the-console.html) uses this sequence. The Debian image already contains the application, so these commands work offline. On a Persistent card, run them to verify the bundled assets and start the console on an active access point.
+
+```sh
+uci set onion.console.setup=1
+uci set onion.console.install=1
+uci commit onion
+console-install-tool
+```
+
+For the [next-start sequence](https://docs.onion.io/omega2-docs/first-time-setup-command-line.html), set `onion.console.install=2`, commit and leave the request for the next AP start. A successful check and startup clear the request to `0`. Use `console-install-tool --check` to verify the assets alone. Both paths leave your app layout and installed version in place. To replace the files, use [the matching console update](console.md#update-a-persistent-card).
+
 ## Network time
 
 Use [Settings](console.md#check-the-time) or `onion -j time status` to check the local clock. On a full image, `uci show system.ntp` shows the startup choice and `enable_server=0`. The Debian client uses its packaged time pool and can accept NTP sources from DHCP. It provides no UDP server. To turn synchronization off on a Persistent card, run the commands below. Use `1` to turn it back on.

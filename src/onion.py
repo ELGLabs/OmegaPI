@@ -161,8 +161,8 @@ def main(argv):
         if (
             prog == "oupgrade"
             and argv
-            and all(v in ("-c", "--check", "-u", "--ubus") for v in argv)
-            and any(v in ("-c", "--check") for v in argv)
+            and all(v in ("-c", "-check", "--check", "-u", "--ubus") for v in argv)
+            and any(v in ("-c", "-check", "--check") for v in argv)
         ):
             print(json.dumps(release_info()))
             return 0
@@ -179,11 +179,17 @@ def main(argv):
             ["fingerprint"],
         ):
             return subprocess.call(["/usr/local/sbin/omega-web", *argv])
+        if argv in (["-h"], ["--help"]):
+            if prog == "oupgrade":
+                print("oupgrade -v | -c [--ubus]  Show version or check OmegaPI releases. No flash writes.")
+            else:
+                print("onion-console start | stop | restart | status | fingerprint | version")
+            return 0
         print(
             "Use OmegaPI releases for Debian. OpenWrt upgrades are not supported.",
             file=sys.stderr,
         )
-        return 0 if argv in (["-h"], ["--help"]) else 2
+        return 2
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("-t", action="store_true", help="Use temporary Ethernet settings")
     p.add_argument(

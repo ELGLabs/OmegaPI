@@ -92,7 +92,7 @@ Enter the passphrase at the hidden prompt. The legacy `-password` flag exposes i
 | Check Ethernet | `onion ethernet check` |
 | Check GPIO and pin mux | `gpioctl get 14`, `fast-gpio read 14`, `omega2-ctrl gpiomux get` |
 | PWM on GPIO18 with the pwm0 mux set to pwm | `onion pwm 0 50 1000`, then `onion pwm 0 disable` |
-| Check the console | `omega-web status`, `omega-web fingerprint`, `omega-web restart` |
+| Check the console | `omega-web status`, `omega-web fingerprint`, [`console-install-tool --check`](onion-0.3.4.md#console-installation-commands) |
 | Troubleshoot | `cat /run/omega-web.log` and `cat /run/omega-wifi.log` |
 
 GPIO19 is reserved for Arduino reset. Use Debian `apt` for packages. The [supported uci and ubus commands](onion-0.3.4.md#compatibility-commands) cover specific tasks from the Omega2 guide. See [hardware commands](peripherals.md) for the native equivalents.

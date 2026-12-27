@@ -19,7 +19,7 @@ install -m644 src/omega_network.py "$site/"
 install -m755 src/onion.py "$bin/onion"
 install -m755 src/serial_tools.py "$bin/omega-serial"
 install -m755 src/omega_compat.py "$bin/omega-compat"
-for name in uci ubus; do ln -s omega-compat "$bin/$name"; done
+for name in uci ubus console-install-tool; do ln -s omega-compat "$bin/$name"; done
 mipsel-linux-gnu-gcc -Wall -Werror -Os -s -o "$bin/omega-camera" src/omega-camera.c
 mipsel-linux-gnu-gcc -Wall -Werror -Os -s -o "$bin/omega-softpwm" src/omega-softpwm.c
 install -m755 "$web/omega-web" "$bin/omega-web"

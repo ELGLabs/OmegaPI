@@ -30,7 +30,9 @@ ADDRESS = "network.wlan.ipaddr"
 STA = omega_network.STA_DISABLED
 RADIO = omega_network.RADIO_DISABLED
 TRIGGERS = omega_network.LED_MODES
-CONFIGS = ("wireless", "network", "system")
+CONFIGS = ("wireless", "network", "system", "onion")
+SETUP = omega_network.CONSOLE_SETUP
+INSTALL = omega_network.CONSOLE_INSTALL
 PENDING = "uci-pending.json"
 NTP = "system.ntp.enabled"
 CHRONY = Path("/etc/chrony/conf.d/omegapi.conf")
@@ -121,6 +123,8 @@ def canonical(key):
 def validate(hw, key, value):
     if key == ADDRESS:
         return omega_network.ap_address(value)
+    if (key == SETUP and value == "1") or (key == INSTALL and value in ("1", "2")):
+        return value
     if key == NTP:
         if not CHRONY.is_file():
             raise ValueError("The time client requires the full OmegaPI image")
@@ -147,6 +151,9 @@ def validate(hw, key, value):
 
 def read_options(hw):
     data = {
+        "onion.console": "console",
+        SETUP: "1",
+        INSTALL: "0",
         "system.@system[0]": "system",
         HOST: socket.gethostname(),
         "system.@led[0]": "led",
@@ -162,7 +169,9 @@ def read_options(hw):
     if "Debian ext4 persistent root" in hw.read(hw.ORIGIN).splitlines():
         hw.check_storage()
         settings = omega_network.preferences(hw)
-        data.update({k: settings[k] for k in (RADIO, STA, LED) if k in settings})
+        data.update(
+            {k: settings[k] for k in (RADIO, STA, LED, SETUP, INSTALL) if k in settings}
+        )
     if CHRONY.is_file():
         data["system.ntp"] = "timeserver"
         data[NTP] = "1" if any(RUNLEVEL.glob("S*chrony")) else "0"
@@ -243,7 +252,9 @@ def commit(hw, edits):
         hw.run("/usr/local/sbin/onion", "hostname", "set", edits[HOST])
     if LED in edits:
         hw.run("/usr/local/sbin/omega", "led", TRIGGERS[edits[LED]])
-    preferences = {k: v for k, v in edits.items() if k in (RADIO, STA, LED)}
+    preferences = {
+        k: v for k, v in edits.items() if k in (RADIO, STA, LED, SETUP, INSTALL)
+    }
     if preferences:
         omega_network.write_preferences(hw, {**saved, **preferences})
     if request or STA in edits or RADIO in edits:
@@ -276,7 +287,7 @@ def uci(hw, argv):
         stage(hw, staged)
         return
     if args.action == "commit" and path and path not in CONFIGS:
-        raise ValueError("Commit one of wireless, network or system")
+        raise ValueError("Commit one of wireless, network, system or onion")
     selected = {k: v for k, v in staged.items() if matches(k, path)}
     if args.action in ("commit", "revert"):
         if args.action == "commit":
@@ -308,6 +319,16 @@ def main(program, argv):
     hw.RUN.mkdir(mode=0o700, exist_ok=True)
     with (hw.RUN / "wifi.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if program == "console-install-tool":
+            options = argparse.ArgumentParser(
+                prog=program, description="Verify and start the bundled OmegaPI console"
+            )
+            options.add_argument(
+                "--check", action="store_true", help="Verify files only"
+            )
+            return omega_network.install_console(
+                hw, check_only=options.parse_args(argv).check
+            )
         return uci(hw, argv)
 
 

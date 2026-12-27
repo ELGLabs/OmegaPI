@@ -825,8 +825,14 @@ ap_isolate=1
     # An optional console failure must not strand the serial or SSH user.
     web = Path("/usr/local/sbin/omega-web")
     if web.exists():
-        if subprocess.run([str(web), "start"]).returncode:
-            print("Web console unavailable. Check /run/omega-web.log", file=sys.stderr)
+        hw = sys.modules[__name__]
+        try:
+            if omega_network.CONSOLE_INSTALL in omega_network.preferences(hw):
+                omega_network.install_console(hw)
+            else:
+                run(str(web), "start", timeout=130)
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print("Web console unavailable. Check /run/omega-web.log:", error, file=sys.stderr)
     if MDNS.exists():
         if subprocess.run([str(MDNS), "start"], timeout=12).returncode:
             print("Local name discovery unavailable", file=sys.stderr)

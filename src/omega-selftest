@@ -25,6 +25,8 @@ python3 -B -c 'import gpiod, serial, smbus, spidev; assert gpiod.Chip.OPEN_BY_LA
 python3 -B -c 'import onionGpio, ctypes; from OmegaExpansion import onionI2C, onionSpi; assert ctypes.sizeof(onionSpi.Block) == 32 and ctypes.sizeof(onionI2C.Message) == 12'
 omega --help >/dev/null
 omega-usb list >/dev/null
+console-install-tool --check
+oupgrade --help >/dev/null
 omega-softpwm --help >/dev/null
 uci get 'system.@led[0].sysfs' | grep -Fxq amber:system
 ubus list | grep -Fxq network.interface.wlan

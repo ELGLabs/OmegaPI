@@ -155,3 +155,56 @@ class LegacyCommands(unittest.TestCase):
                 run.call_args.args, ("/usr/sbin/update-rc.d", "chrony", "enable")
             )
             self.assertIn("system.ntp.enabled=0", self.command("changes"))
+
+    def test_console_install_workflow(self):
+        import hashlib
+
+        folder = omega.RUN / "console"
+        public = folder / "public"
+        public.mkdir(parents=True)
+        manifest = {}
+        for name in (
+            "index.html",
+            "console.css",
+            "console.js",
+            "apps.json",
+            "locale.js",
+        ):
+            (public / name).write_text(name)
+            manifest[name] = hashlib.sha256(name.encode()).hexdigest()
+        (folder / "assets.json").write_text(json.dumps(manifest))
+        with (
+            patch.object(networks, "CONSOLE_ROOT", folder),
+            patch.object(omega, "run") as run,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            for value in ("0", "-1", "3", ""):
+                with self.assertRaises(ValueError):
+                    self.command("set", "onion.console.install=" + value)
+            self.command("set", "onion.console.setup=1")
+            self.command("set", "onion.console.install=1")
+            self.command("commit", "onion")
+            self.assertEqual(self.command("get", "onion.console.install"), "1")
+            networks.install_console(omega)
+            run.assert_not_called()
+            (omega.RUN / "ap").touch()
+            networks.install_console(omega, check_only=True)
+            run.assert_not_called()
+            networks.install_console(omega)
+            self.assertEqual(self.command("get", "onion.console.install"), "0")
+            self.assertEqual(
+                [c.args[-1] for c in run.call_args_list], ["start", "status"]
+            )
+            self.command("set", "onion.console.install=2")
+            self.command("commit", "onion")
+            run.reset_mock()
+            (public / "index.html").write_text("changed")
+            with self.assertRaisesRegex(ValueError, "Modified console file"):
+                networks.install_console(omega)
+            run.assert_not_called()
+            self.assertEqual(self.command("get", "onion.console.install"), "2")
+            (public / "index.html").write_text("index.html")
+            run.side_effect = OSError("service unavailable")
+            with self.assertRaises(OSError):
+                networks.install_console(omega)
+            self.assertEqual(self.command("get", "onion.console.install"), "2")

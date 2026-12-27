@@ -7,6 +7,7 @@ and use a list for two or more. Never serialize a PSK into command output.
 
 import argparse
 import contextlib
+import hashlib
 import ipaddress
 import json
 import os
@@ -19,6 +20,9 @@ import time
 from pathlib import Path
 
 LIMIT = 12
+CONSOLE_ROOT = Path("/usr/local/lib/omegapi-web")
+CONSOLE_SETUP = "onion.console.setup"
+CONSOLE_INSTALL = "onion.console.install"
 DEFAULT_AP = "192.168.3.1"
 RADIO_DISABLED = "wireless.radio0.disabled"
 STA_DISABLED = "wireless.sta.disabled"
@@ -44,6 +48,8 @@ def preferences(hw):
 
 def validate_preferences(data):
     options = {
+        CONSOLE_SETUP: ("1",),
+        CONSOLE_INSTALL: ("1", "2"),
         RADIO_DISABLED: ("0", "1"),
         STA_DISABLED: ("0", "1"),
         LED_TRIGGER: LED_MODES,
@@ -67,6 +73,47 @@ def write_preferences(hw, settings):
             os.replace(temp, hw.PROFILES / "settings.json")
         finally:
             temp.unlink(missing_ok=True)
+
+
+def verify_console():
+    """Check the bundled console and both variants of the precompressed files."""
+    assets = json.loads((CONSOLE_ROOT / "assets.json").read_bytes())
+    required = {"index.html", "console.css", "console.js", "apps.json", "locale.js"}
+    if not isinstance(assets, dict) or not required <= assets.keys():
+        raise ValueError("The local console manifest is incomplete")
+    for name, sha in assets.items():
+        if Path(name).name != name or name in ("", ".", ".."):
+            raise ValueError("Invalid console asset path")
+        file = CONSOLE_ROOT / "public" / name
+        if file.is_symlink() or not file.is_file():
+            raise ValueError("Missing console file: " + name)
+        with file.open("rb") as data:
+            if hashlib.file_digest(data, "sha256").hexdigest() != sha:
+                raise ValueError("Modified console file: " + name)
+    return len(assets)
+
+
+def console_ready(hw):
+    """Complete a pending install only once the AP console is running."""
+    if not (hw.PROFILES / "settings.json").exists():
+        return
+    settings = preferences(hw)
+    if CONSOLE_INSTALL in settings:
+        del settings[CONSOLE_INSTALL]
+        write_preferences(hw, settings)
+
+
+def install_console(hw, *, check_only=False):
+    count = verify_console()
+    print(f"Verified {count} bundled web files")
+    if check_only:
+        return
+    if not (hw.RUN / "ap").exists():
+        print("The console starts with the Omega access point.")
+        return
+    hw.run("/usr/local/sbin/omega-web", "start", timeout=130)
+    hw.run("/usr/local/sbin/omega-web", "status", timeout=10)
+    console_ready(hw)
 
 
 # Only visit the channels that the OmegaPI AP and station can use.

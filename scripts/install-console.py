@@ -38,7 +38,12 @@ EXPANSIONS = {
         "qwiic-exp",
     )
 }
-NEW_ALIASES = {**EXPANSIONS, "uci": "omega-compat", "ubus": "omega-compat"}
+NEW_ALIASES = {
+    **EXPANSIONS,
+    "uci": "omega-compat",
+    "ubus": "omega-compat",
+    "console-install-tool": "omega-compat",
+}
 ALIASES.update(NEW_ALIASES)
 DEPS = {"python3-pampy", "python3-six", "python3-ptyprocess", "python3-tornado"}
 

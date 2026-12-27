@@ -225,6 +225,10 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
                         b"grep -qx ready /run/omega-wifi-start"
                     )
                     check(b"iw dev ap0 info | grep -q 'ssid Omega-' && test -s /run/omegapi/sshd.pid")
+                    check(
+                        b"uci set onion.console.setup=1 && uci set onion.console.install=1 && "
+                        b"uci commit onion && console-install-tool && uci get onion.console.install | grep -qx 0"
+                    )
                     check(b"sha256sum /etc/ssh/ssh_host_ed25519_key.pub >/root/host-check && omega wifi ap-stop")
                     # Random, guest-only passphrase. Only a derived key may persist.
                     check(
@@ -242,7 +246,7 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
                         b"onion -t ethernet off && onion ethernet host && "
                         b"grep -qx host /etc/omegapi/ethernet-mode && onion -t ethernet off"
                     )
-                    check(b"omega wifi ap-stop && sync")
+                    check(b"omega wifi ap-stop && uci set onion.console.install=2 && uci commit onion && sync")
                 else:
                     check(
                         b"grep -qx persisted /root/lab-check && test ! -e /etc/omegapi-first-login"
@@ -251,6 +255,7 @@ def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
                         b"for n in $(seq 1 60); do test -s /run/omega-wifi-start && break; sleep 1; done; grep -qx ready /run/omega-wifi-start"
                     )
                     check(b"sha256sum -c /root/host-check && test -s /run/omegapi/sshd.pid")
+                    check(b"uci get onion.console.install | grep -qx 0 && omega-web status")
                     check(
                         b"! pidof chronyd && uci set system.ntp.enabled=1 && "
                         b"uci commit system && uci get system.ntp.enabled | grep -qx 1 && "
