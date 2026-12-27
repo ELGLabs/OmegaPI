@@ -108,6 +108,7 @@ ip netns exec router chronyd -x -4 'local stratum 4' 'bindaddress 192.0.2.1' \
     'cmdport 0' 'bindcmdaddress /run/chrony/simulated.sock'
 chronyc -n add server 192.0.2.1 iburst minpoll 2 maxpoll 4
 chronyc -n waitsync 30 0 0 2
+onion -j time sync | grep -F '"synchronized": true'
 onion -j time status | grep -F '"synchronized": true'
 chronyc -n delete 192.0.2.1
 kill "$(cat /run/chrony/simulated.pid)"

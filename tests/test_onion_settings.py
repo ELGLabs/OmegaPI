@@ -86,3 +86,47 @@ class SettingsTests(unittest.TestCase):
             self.assertEqual(run.call_args_list[-2].args[0][-1], "refresh")
             run.return_value.returncode = 1
             self.assertFalse(onion.clock_status()["synchronized"])
+
+    def test_sync_uses_existing_client_and_reports_no_source(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(onion, "ETC", Path(tmp)),
+            patch.object(onion.subprocess, "run") as run,
+        ):
+            etc = Path(tmp)
+            (etc / "chrony/conf.d").mkdir(parents=True)
+            (etc / "chrony/conf.d/omegapi.conf").touch()
+            (etc / "timezone").write_text("Etc/UTC\n")
+            with self.assertRaisesRegex(ValueError, "Enable"):
+                onion.clock_status(sync=True)
+            run.assert_not_called()
+            (etc / "rc2.d").mkdir()
+            (etc / "rc2.d/S01chrony").touch()
+            run.return_value.returncode = 0
+            run.return_value.stdout = "0," * 13 + "Not synchronised\n"
+            with (
+                patch("sys.stdout", new_callable=io.StringIO) as stdout,
+                patch("sys.stderr", new_callable=io.StringIO),
+            ):
+                self.assertEqual(onion.main(["--json", "time", "sync"]), 1)
+                self.assertIn('"synchronized": false', stdout.getvalue())
+            commands = [c.args[0][4:] for c in run.call_args_list]
+            self.assertEqual(
+                commands,
+                [
+                    ["refresh"],
+                    ["online"],
+                    ["burst", "2/4"],
+                    ["waitsync", "5", "0", "0", "1"],
+                    ["-c", "tracking"],
+                ],
+            )
+            self.assertTrue(all(c.kwargs["timeout"] <= 8 for c in run.call_args_list))
+            run.return_value.stdout = "0," * 13 + "Normal\n"
+            self.assertTrue(onion.clock_status(sync=True)["synchronized"])
+
+    def test_no_implicit_zone_on_sync(self):
+        with self.assertRaises(ValueError):
+            onion.main(["time", "sync", "Europe/Paris"])
+        with self.assertRaises(ValueError):
+            onion.main(["time", "set"])

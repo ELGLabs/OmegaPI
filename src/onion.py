@@ -118,7 +118,7 @@ def release_info():
     }
 
 
-def clock_status(refresh=False):
+def clock_status(refresh=False, *, sync=False):
     """Only contact the local Debian client. Keep UTC and local offsets explicit."""
     available = (ETC / "chrony/conf.d/omegapi.conf").is_file()
     enabled = available and any((ETC / "rc2.d").glob("S*chrony"))
@@ -126,16 +126,39 @@ def clock_status(refresh=False):
     running = synced = False
     if available:
         try:
-            if refresh:
-                subprocess.run([*cli, "refresh"], capture_output=True, check=True, timeout=6)
-            result = subprocess.run([*cli, "-c", "tracking"], capture_output=True, text=True, timeout=5)
+            if sync and not enabled:
+                raise ValueError("Enable the time client before requesting a sync")
+            if refresh or sync:
+                subprocess.run(
+                    [*cli, "refresh"], capture_output=True, check=True, timeout=6
+                )
+            if sync:
+                # Request fresh measurements. chronyd decides whether to step
+                # or slew according to its existing configuration.
+                for command in (["online"], ["burst", "2/4"]):
+                    subprocess.run(
+                        [*cli, *command], capture_output=True, check=True, timeout=5
+                    )
+                subprocess.run(
+                    [*cli, "waitsync", "5", "0", "0", "1"],
+                    capture_output=True,
+                    check=False,
+                    timeout=8,
+                )
+            result = subprocess.run(
+                [*cli, "-c", "tracking"], capture_output=True, text=True, timeout=5
+            )
             fields = result.stdout.strip().split(",")
             running = result.returncode == 0 and len(fields) >= 13
-            synced = running and fields[-1] in ("Normal", "Insert second", "Delete second")
+            synced = running and fields[-1] in (
+                "Normal",
+                "Insert second",
+                "Delete second",
+            )
         except (OSError, subprocess.SubprocessError):
-            if refresh:
+            if refresh or sync:
                 raise ValueError("Time service unavailable") from None
-    if refresh and not running:
+    if (refresh or sync) and not running:
         raise ValueError("Use the full image with the time client enabled")
     return {
         "timezone": (ETC / "timezone").read_text().strip(),
@@ -189,9 +212,13 @@ def main(argv):
             return subprocess.call(["/usr/local/sbin/omega-web", *argv])
         if argv in (["-h"], ["--help"]):
             if prog == "oupgrade":
-                print("oupgrade -v | -c [--ubus]  Show version or check OmegaPI releases. No flash writes.")
+                print(
+                    "oupgrade -v | -c [--ubus]  Show version or check OmegaPI releases. No flash writes."
+                )
             else:
-                print("onion-console start | stop | restart | status | fingerprint | version")
+                print(
+                    "onion-console start | stop | restart | status | fingerprint | version"
+                )
             return 0
         print(
             "Use OmegaPI releases for Debian. OpenWrt upgrades are not supported.",
@@ -201,7 +228,12 @@ def main(argv):
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument("-t", action="store_true", help="Use temporary Ethernet settings")
     p.add_argument(
-        "-j", action="store_true", help="JSON output for OS, time and Ethernet queries"
+        "-j",
+        "--json",
+        "-json",
+        dest="j",
+        action="store_true",
+        help="JSON output for OS, time and Ethernet queries",
     )
     p.add_argument("-v", "--version", action="version", version="OmegaPI " + VERSION)
     sub = p.add_subparsers(dest="topic", required=True)
@@ -216,7 +248,9 @@ def main(argv):
         "params", nargs="+", metavar="CHANNEL DUTY HZ | CHANNEL disable"
     )
     zone = sub.add_parser("time")
-    zone.add_argument("action", choices=("list", "get", "set", "status", "refresh"))
+    zone.add_argument(
+        "action", choices=("list", "get", "set", "status", "refresh", "sync")
+    )
     zone.add_argument("zone", nargs="?")
     zone.add_argument(
         "posix",
@@ -241,14 +275,20 @@ def main(argv):
             else socket.gethostname()
         }
     elif args.topic == "time":
+        if args.action != "set" and args.zone is not None:
+            raise ValueError("Only time set accepts a time zone")
+        if args.action == "set" and not args.zone:
+            raise ValueError("Choose a zone from onion time list")
         if args.action == "list":
             zones = sorted(available_timezones())
             print(json.dumps(zones) if args.j else "\n".join(zones))
             return 0
         if args.action == "set":
             configure_zone(args.zone)
-        if args.action in ("status", "refresh"):
-            result = clock_status(refresh=args.action == "refresh")
+        if args.action in ("status", "refresh", "sync"):
+            result = clock_status(
+                refresh=args.action == "refresh", sync=args.action == "sync"
+            )
         else:
             result = {"timezone": (ETC / "timezone").read_text().strip()}
     elif args.topic == "ethernet":
@@ -268,6 +308,12 @@ def main(argv):
         if args.j
         else "\n".join(f"{k} {v}" for k, v in result.items())
     )
+    if args.topic == "time" and args.action == "sync" and not result["synchronized"]:
+        print(
+            "No synchronized time source yet. Check the router and run onion time status.",
+            file=sys.stderr,
+        )
+        return 1
     return 0
 
 

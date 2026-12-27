@@ -192,6 +192,8 @@ For the [next-start sequence](https://docs.onion.io/omega2-docs/first-time-setup
 
 ## Network time
 
+On the development branch, the original [`onion time sync` command](https://github.com/OnionIoT/Onion-Scripts/blob/924e9240fa9aa873bf2e10cd2e679c2d42c25955/onion.sh) asks the installed Debian chrony client for fresh samples. It keeps your NTP sources and clock adjustment policy. Run `onion -j time status` again after the router comes online. If the clock remains unsynchronized the command exits nonzero. A missing time client on an older card requires the full image or a separate install.
+
 Use [Settings](console.md#check-the-time) or `onion -j time status` to check the local clock. On a full image, `uci show system.ntp` shows the startup choice and `enable_server=0`. The Debian client uses its packaged time pool and can accept NTP sources from DHCP. It provides no UDP server. To turn synchronization off on a Persistent card, run the commands below. Use `1` to turn it back on.
 
 ```sh
