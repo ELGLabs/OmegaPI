@@ -151,6 +151,10 @@ If you changed the access point address, run `python3 -IB scripts/console_update
 
 ### Development build checks
 
+Choose **Setup** to check the selected Dock, storage mode and Wi-Fi. **Finish setup** hides this shortcut. Reopen it in **Settings → Open setup guide** at any time. Selecting a Dock opens GPIO Tool and never drives a pin by itself.
+
+If the saved app list is unreadable, the launcher opens with the bundled apps. Choose **Manage apps → Reset app list** to keep a copy of the old list and create a fresh one. Your documents stay in the workspace.
+
 Open Wi-Fi to see the active channel, gateway and any subnet collision. If multiple routers have the same name, choose a specific BSSID in the router form. Leave the field empty to allow roaming. Under Settings, check the clock before choosing **Sync now**. The GPS app shows speed and course if the attached receiver provides them. These additions are on the development branch.
 
 **Ready to apply** stays visible when you close and reopen Wi-Fi. When the Omega cannot join a saved router at boot, the local AP can still come up. Check the signal, password and 2.4 GHz channel, then apply again. If a saved UCI setting disables the whole radio, use UART to re-enable it before trying to restart Wi-Fi in the browser.
