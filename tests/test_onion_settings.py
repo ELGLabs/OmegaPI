@@ -2,17 +2,86 @@
 """Debian settings commands on isolated local fixtures."""
 
 import io
-import tempfile
+import json
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import omega_network
 import onion
 
 
 class SettingsTests(unittest.TestCase):
+    def test_doctor_reports_local_state_without_unique_identifiers(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(omega_network, "manage") as network,
+            patch.object(onion, "clock_status") as clock,
+            patch.object(onion.subprocess, "run") as web,
+            patch.object(onion.urllib.request, "urlopen") as external,
+        ):
+            root = Path(tmp)
+            for directory in ("proc", "etc", "run"):
+                (root / directory).mkdir()
+            hw = SimpleNamespace(
+                PROFILES=root / "etc",
+                ORIGIN=root / "run/omega-origin",
+                MUX=root / "mux",
+                ONEWIRE=root / "w1",
+                read=Path.read_text,
+            )
+            hw.ORIGIN.write_text("Debian ext4 persistent root\n")
+            (root / "etc/debian_version").write_text("12.15\n")
+            (root / "proc/meminfo").write_text(
+                "MemTotal: 122880 kB\nMemAvailable: 28672 kB\n"
+            )
+            web.return_value.returncode = 0
+            clock.return_value = {"available": True, "synchronized": False}
+            network.return_value = {
+                "station": "private-router",
+                "ap": "private-local-ap",
+                "signal": -85,
+                "overlap": True,
+                "sharing": False,
+                "address": "192.168.3.1",
+                "local": "private-name.local",
+                "routerAddress": "192.168.3.100",
+                "route": True,
+                "ssh": True,
+                "uplink": "wlan0",
+                "pending": True,
+            }
+            report = onion.doctor(hw, root)
+            self.assertEqual(report["root"], "persistent")
+            self.assertEqual(report["MemAvailableMiB"], 28)
+            self.assertEqual(report["dock"], "arduino-2")
+            self.assertTrue(report["web"] and report["ap"] and report["ssh"])
+            text = onion.doctor_text(report)
+            for item in ("Weak signal", "subnet", "pending", "onion time status"):
+                self.assertIn(item, text)
+            for item in ("private-", "192.168.", "omegapi.local"):
+                self.assertNotIn(item, text + json.dumps(report))
+            network.assert_called_once_with(hw, {"action": "status"})
+            clock.assert_called_once_with()
+            self.assertEqual(web.call_args.args[0][-1], "status")
+            external.assert_not_called()
+            hw.ORIGIN.write_text(
+                "Carrier UART tmpfs, squashfs /dev/loop0 lower, tmpfs upper\n"
+            )
+            network.side_effect = OSError("test")
+            (root / "etc/dock").write_text("unknown")
+            web.side_effect = FileNotFoundError()
+            report = onion.doctor(hw, root)
+            self.assertEqual(report["root"], "ram")
+            self.assertIsNone(report["ap"])
+            self.assertIsNone(report["dock"])
+            self.assertIsNone(report["web"])
+            self.assertIn("RAM session", onion.doctor_text(report))
+
     def test_hostname_and_local_resolution(self):
         with (
             tempfile.TemporaryDirectory() as tmp,

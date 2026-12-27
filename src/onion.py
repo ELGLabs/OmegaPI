@@ -7,6 +7,7 @@ import json
 import os
 import platform
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -86,9 +87,12 @@ def configure_hostname(name):
             socket.sethostname(previous.encode("ascii"))
             os.replace(original, hostname)
             raise
-    if MDNS.exists() and Path("/run/omegapi/ap").exists():
-        if subprocess.run([str(MDNS), "restart"], timeout=12).returncode:
-            print("Hostname saved. Local name discovery unavailable.", file=sys.stderr)
+    if (
+        MDNS.exists()
+        and Path("/run/omegapi/ap").exists()
+        and subprocess.run([str(MDNS), "restart"], check=False, timeout=12).returncode
+    ):
+        print("Hostname saved. Local name discovery unavailable.", file=sys.stderr)
     return name
 
 
@@ -146,7 +150,11 @@ def clock_status(refresh=False, *, sync=False):
                     timeout=8,
                 )
             result = subprocess.run(
-                [*cli, "-c", "tracking"], capture_output=True, text=True, timeout=5
+                [*cli, "-c", "tracking"],
+                check=False,
+                capture_output=True,
+                text=True,
+                timeout=5,
             )
             fields = result.stdout.strip().split(",")
             running = result.returncode == 0 and len(fields) >= 13
@@ -184,6 +192,119 @@ def pwm(values):
     if len(values) != 3:
         raise ValueError("Expected CHANNEL DUTY FREQUENCY")
     return ["pwm", "set", values[2], values[1], "--channel", values[0]]
+
+
+def doctor(hw, root=Path("/")):
+    """Report local facts. Exclude names, addresses, identifiers and profile data."""
+    import omega_network
+
+    report = {}
+    tips = []
+    origin = hw.read(hw.ORIGIN).splitlines() if hw.ORIGIN.is_file() else []
+    persistent = "Debian ext4 persistent root" in origin
+    temporary = any("tmpfs upper" in line for line in origin)
+    report["root"] = "persistent" if persistent else "ram" if temporary else "unknown"
+    report["debian"] = (root / "etc/debian_version").read_text().strip()
+    report["kernel"] = platform.release()
+    report["freeMiB"] = shutil.disk_usage(root).free // (1 << 20)
+    memory = (root / "proc/meminfo").read_text()
+    for key in ("MemTotal", "MemAvailable"):
+        match = re.search(r"^" + key + r":\s+(\d+) kB", memory, re.MULTILINE)
+        report[key + "MiB"] = int(match[1]) // 1024 if match else None
+    if temporary:
+        tips.append("This is a RAM session. Copy out important files before power-off.")
+    elif not persistent:
+        tips.append("Boot mode is unknown. Check /run/omega-origin before updating.")
+    elif report["freeMiB"] < 32:
+        tips.append("Leave at least 32 MiB free before a console update.")
+    if (root / "etc/omegapi-first-login").exists():
+        tips.append("Wait for first boot to finish before updating.")
+    try:
+        dock = omega_docks.snapshot(
+            omega_docks.selected(hw.PROFILES / "dock"), hw.MUX, hw.ONEWIRE
+        )
+        report["dock"] = dock["id"]
+        report["gpioModePins"] = len(dock["pins"])
+        report["muxGroups"] = sum(
+            omega_docks.file_for(group, hw.MUX).is_file() for group in dock["mux"]
+        )
+    except (ValueError, OSError, RuntimeError):
+        report["dock"] = None
+        tips.append("Check the selected Dock and pin modes before using GPIO.")
+    try:
+        state = omega_network.manage(hw, {"action": "status"})
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError):
+        state = {}
+        tips.append("Cannot read Wi-Fi status. Check omega wifi status from UART.")
+    report.update(
+        ap=bool(state["ap"]) if "ap" in state else None,
+        station=bool(state["station"]) if "station" in state else None,
+        uplink=state.get("uplink"),
+        signalDbm=state.get("signal"),
+        route=state.get("route"),
+        sharing=state.get("sharing"),
+        pending=state.get("pending"),
+        ssh=state.get("ssh"),
+    )
+    if state.get("radioDisabled"):
+        tips.append("Saved settings disable Wi-Fi. Change them from UART.")
+    elif state.get("pending"):
+        tips.append(
+            "Saved Wi-Fi changes are pending. Apply them from the Wi-Fi app or UART."
+        )
+    if state.get("stationFailed"):
+        tips.append("Router join failed. Check its password and 2.4 GHz channel.")
+    if state.get("overlap"):
+        tips.append("Choose a different access point subnet in Wi-Fi.")
+    elif (report["station"] or report["uplink"] == "lan0") and report["route"] is False:
+        tips.append("No default route. Check DHCP on the upstream router.")
+    if report["station"] and (report["signalDbm"] or 0) < -75:
+        tips.append(
+            "Weak signal. Move closer to the router and check the antenna with power off."
+        )
+    try:
+        report["web"] = (
+            subprocess.run(
+                [str(root / "usr/local/sbin/omega-web"), "status"],
+                check=False,
+                timeout=5,
+                capture_output=True,
+            ).returncode
+            == 0
+        )
+    except (OSError, subprocess.SubprocessError):
+        report["web"] = None
+    if report["ap"] and not report["web"]:
+        tips.append("The AP is on. Check omega-web status from UART.")
+    try:
+        clock = clock_status()
+        report["clockSynced"] = clock["synchronized"] if clock["available"] else None
+    except (OSError, ValueError):
+        report["clockSynced"] = None
+    if report["clockSynced"] is False and report["route"]:
+        tips.append("Check onion time status before using HTTPS or apt.")
+    report["tips"] = tips
+    return report
+
+
+def doctor_text(report):
+    def state(key):
+        return {True: "on", False: "off", None: "unknown"}[report.get(key)]
+
+    def mib(key):
+        return "unknown" if report.get(key) is None else str(report[key]) + " MiB"
+
+    dock = omega_docks.NAMES.get(report["dock"], "unknown")
+    lines = [
+        f"Debian {report['debian']}   Linux {report['kernel']}   Root {report['root']}",
+        f"Free space {mib('freeMiB')}   Available memory {mib('MemAvailableMiB')}",
+        f"Dock profile {dock}   Pins in GPIO mode {report.get('gpioModePins', 'unknown')}",
+        f"AP {state('ap')}   SSH {state('ssh')}   Web {state('web')}",
+        f"Router Wi-Fi {state('station')}   Sharing {state('sharing')}   Clock sync {state('clockSynced')}",
+    ]
+    if report["signalDbm"] is not None:
+        lines.append(f"Router signal {report['signalDbm']} dBm")
+    return "\n".join(lines + ["- " + tip for tip in report["tips"]])
 
 
 def main(argv):
@@ -233,10 +354,11 @@ def main(argv):
         "-json",
         dest="j",
         action="store_true",
-        help="JSON output for OS, time and Ethernet queries",
+        help="JSON output for OS, doctor, time and Ethernet queries",
     )
     p.add_argument("-v", "--version", action="version", version="OmegaPI " + VERSION)
     sub = p.add_subparsers(dest="topic", required=True)
+    sub.add_parser("doctor", help="Check this board without changing settings")
     sub.add_parser("os").add_argument("action", choices=["version", "check", "update"])
     host = sub.add_parser("hostname")
     host.add_argument("action", choices=("get", "set"))
@@ -264,6 +386,12 @@ def main(argv):
     args = p.parse_args(argv)
     if args.t and args.topic != "ethernet":
         raise ValueError("Use -t with ethernet")
+    if args.topic == "doctor":
+        import omegapi_hw
+
+        report = doctor(omegapi_hw)
+        print(json.dumps(report) if args.j else doctor_text(report))
+        return 0
     if args.topic == "os":
         if args.action == "update":
             raise ValueError("Use matched OmegaPI releases. No firmware was written.")

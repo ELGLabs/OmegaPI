@@ -22,6 +22,7 @@ test "$(ss -H -ltn 'sport = :22' | awk '{print $4}')" = 192.168.3.1:22
 nft list table ip omegapi_ssh | grep -F 'iifname != "ap0" drop'
 omega-web status || { cat /run/omega-web.log; exit 1; }
 omega-web fingerprint | grep -qi sha256
+onion -j doctor | python3 -c 'import json,sys; r=json.load(sys.stdin); assert r["ap"] and r["web"] and r["ssh"] and not r["station"]'
 test -s /etc/omegapi-web/cert.pem
 test "$(stat -c %a /etc/omegapi-web/key.pem)" = 600
 ss -H -ltn 'sport = :443' | grep -E '192[.]168[.]3[.]1(%ap0)?:443'

@@ -13,6 +13,7 @@ test -z "$(ss -H -lun 'sport = :123 or sport = :323')"
 uci get system.ntp.enabled | grep -qx 1
 uci get system.ntp.enable_server | grep -qx 0
 onion -j time status | grep -q '"running": true'
+onion -j doctor | python3 -c 'import sys,json; d=json.load(sys.stdin); assert d["root"] in ("ram", "persistent") and d["MemTotalMiB"] > 0 and d["dock"] == "arduino-2"'
 test "$(ss -H -ltn 'sport = :1883' | awk '{print $4}')" = 127.0.0.1:1883
 mosquitto_sub -h 127.0.0.1 -t omegapi/test -W 10 -C 1 > /run/omega-mqtt-test &
 client=$!

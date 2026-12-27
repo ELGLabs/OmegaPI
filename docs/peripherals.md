@@ -75,6 +75,12 @@ omega mux set uart2 uart
 
 `omega mux set uart2 gpio` releases both UART2 pins for general I/O. On the new kernel, `omega mux set uart1 gpio`, `omega mux set i2c gpio` and `omega mux set spi_cs1 gpio` switch other shared lines. UART0, NOR clock and data lines, SD, the system LED and the reset button remain fixed. The tools do not use `/dev/mem`.
 
+### Check the board without changing settings
+
+On the development branch, run `onion doctor` in UART or SSH. It reports persistent or RAM mode, free space, available memory, the selected Dock, pins in GPIO mode and local service status. A Dock profile describes your selection. It cannot identify the physical carrier. The Wi-Fi check uses local link and route data, so it cannot confirm Internet access.
+
+Use `onion -j doctor` for JSON. The report omits network names, hostnames, IP and MAC addresses and credentials. A missing service can appear as unknown on an older card.
+
 ### Onion command compatibility
 
 These entry points cover common [GPIO commands](https://docs.onion.io/omega2-docs/using-gpios.html) and [pin multiplexing](https://docs.onion.io/omega2-docs/pin-multiplexing.html). They call the same Linux interfaces and apply the same pin restrictions as `omega`.
