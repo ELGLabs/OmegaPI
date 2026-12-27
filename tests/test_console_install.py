@@ -97,3 +97,49 @@ class ConsoleUpdateTests(unittest.TestCase):
             changes, known = self.plan()
         self.assertEqual(changes, self.files)
         self.assertEqual(known, {installer.HW: self.old[installer.HW]})
+
+    def test_dock_release_keeps_its_own_module_hashes_and_aliases(self):
+        (self.bundle / "console-0.4.0.sha256").unlink()
+        dock = Path("usr/local/sbin/expled")
+        self.files.append(dock)
+        for root in (self.target, self.bundle / "files"):
+            (root / dock).symlink_to("omega")
+            for rel in installer.STOCK_MODULES:
+                (root / rel).parent.mkdir(parents=True, exist_ok=True)
+                (root / rel).write_bytes(b"dock" if root == self.target else b"next")
+        for rel in installer.STOCK_MODULES:
+            self.files.append(rel)
+            self.old[rel] = installer.digest(self.target / rel)
+        (self.bundle / "console-0.6.0.sha256").write_text(
+            "".join(f"{sha}  {rel}\n" for rel, sha in self.old.items())
+        )
+        changes, known = self.plan()
+        self.assertNotIn(dock, changes)
+        self.assertEqual(known, self.old)
+        self.assertLessEqual(set(installer.STOCK_MODULES), set(changes))
+        (self.target / next(iter(installer.STOCK_MODULES))).write_bytes(b"custom")
+        with self.assertRaisesRegex(RuntimeError, "modified file"):
+            self.plan()
+
+    def test_noop_does_not_disconnect_users(self):
+        with (
+            patch.object(installer, "backup") as backup,
+            patch.object(installer.subprocess, "run") as run,
+            patch("builtins.print") as output,
+        ):
+            installer.install([], [], {})
+        backup.assert_not_called()
+        run.assert_not_called()
+        output.assert_any_call("OMEGAPI-CONSOLE-INSTALLED", flush=True)
+
+    def test_released_dock_manifest_includes_all_base_modules(self):
+        entries = {}
+        for row in (source.parent / "console-0.6.0.sha256").read_text().splitlines():
+            sha, name = row.split("  ", 1)
+            self.assertRegex(sha, r"^[0-9a-f]{64}$")
+            self.assertNotIn(Path(name), entries)
+            entries[Path(name)] = sha
+        self.assertEqual(len(entries), 168)
+        self.assertIn(installer.HW, entries)
+        for rel, base_sha in installer.STOCK_MODULES.items():
+            self.assertNotEqual(entries[rel], base_sha)

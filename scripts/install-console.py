@@ -1,6 +1,6 @@
 #!/usr/bin/python3
 # SPDX-License-Identifier: GPL-2.0-only
-"""Install the console and CLI on a stock OmegaPI v0.3, v0.4 or v0.5 card."""
+"""Install the console and CLI on a supported stock OmegaPI Persistent card."""
 
 import argparse
 import fcntl
@@ -158,13 +158,16 @@ def existing_install(files, root=Path("/"), base=BASE):
     new_links = set(DOCK_ALIASES) | set(NEW_ALIASES)
     if not fresh:
         known = {}
-        for manifest in sorted(base.glob("console-0.[45].*.sha256")):
+        old_hw = digest(old)
+        for manifest in sorted(base.glob("console-0.[456].*.sha256")):
             candidate = {}
             for line in manifest.read_text().splitlines():
                 sha, name = line.split("  ", 1)
                 candidate[Path(name)] = sha
-            if candidate.get(HW) == digest(old):
-                if manifest.name.startswith("console-0.5."):
+            if candidate.get(HW) == old_hw:
+                if manifest.name.startswith("console-0.6."):
+                    new_links = set()
+                elif manifest.name.startswith("console-0.5."):
                     new_links = set(DOCK_ALIASES)
                 known = candidate
                 break
@@ -178,7 +181,11 @@ def existing_install(files, root=Path("/"), base=BASE):
         require(
             known.keys() - retired <= set(files), "Missing files from previous release"
         )
-    known.update({p: sha for p, sha in STOCK_MODULES.items() if p in files})
+    # v0.6.0 first bundled the Dock-aware versions of these base modules.
+    # Never replace a version-specific hash with the older base image hash.
+    for path, sha in STOCK_MODULES.items():
+        if path in files:
+            known.setdefault(path, sha)
     if SSH in files:
         # This helper shipped in the base image before the console existed.
         known.setdefault(SSH, STOCK_SSH)
@@ -300,6 +307,10 @@ def restore(restored, saved, root=Path("/")):
 
 
 def install(files, packages, known):
+    if not files and not packages:
+        print("Console is already up to date. No services were restarted.")
+        print("OMEGAPI-CONSOLE-INSTALLED", flush=True)
+        return
     saved = backup(files, known)
     print("Previous application files saved in", saved, flush=True)
     if packages:
