@@ -467,3 +467,149 @@ class Networks(unittest.TestCase):
             omega.wifi(omega.arguments("omega", ["wifi", "boot"]))
             boot.assert_called_once()
             restore.assert_called_once_with(omega)
+
+    def test_duplicate_ssid_prefers_compatible_radio(self):
+        entry = (
+            "BSS sample\n\tfreq: 2412\n\tsignal: -70.00 dBm\n\tSSID: My Wifi\n"
+            "\tRSN:\t * Version: 1\n\t\t * Authentication suites: PSK SAE\n"
+        )
+        other = entry.replace("PSK SAE", "SAE").replace("-70", "-30")
+        mixed = other + "\tWPA:\n\t\t * Authentication suites: PSK\n"
+        for scan in (other + entry, entry + other, entry + mixed):
+            self.assertEqual(
+                omega_network.parse_scan(scan),
+                [dict(ssid="My Wifi", channel=1, signal=-70, encryption="psk2")],
+            )
+        for suffix in ("FT/PSK", "PSK/SHA-256", "SAE"):
+            row = omega_network.parse_scan(entry.replace("PSK SAE", suffix))[0]
+            self.assertEqual(row["encryption"], "unsupported")
+        self.assertEqual(omega_network.parse_scan(entry.replace("2412", "2413")), [])
+
+    def test_visible_saved_stations_first_in_priority_order(self):
+        for name in ("Hidden", "First", "Disabled", "Second"):
+            self.send("add", name, password="passphrase")
+        self.send("disable", "Disabled")
+        entries = omega_network.profiles(omega, "station")
+        visible = [
+            dict(ssid=name, encryption="psk2")
+            for name in ("Second", "Disabled", "First")
+        ]
+        with (
+            patch.object(omega_network, "scan", return_value=visible),
+            patch.object(
+                omega,
+                "start_client",
+                side_effect=[RuntimeError(), RuntimeError(), None],
+            ) as join,
+            patch.object(omega, "start_ap") as ap,
+        ):
+            omega_network.restore(omega, entries, ("test", "key"))
+        self.assertEqual(
+            [c.args[0].ssid for c in join.call_args_list], ["First", "Second", "Hidden"]
+        )
+        self.assertEqual(
+            [p.ssid for p, _ in entries], ["Hidden", "First", "Disabled", "Second"]
+        )
+        self.assertEqual(len({c.kwargs["deadline"] for c in join.call_args_list}), 1)
+        ap.assert_called_once()
+
+    def test_restore_budget_recovers_ap_even_when_scan_fails(self):
+        for name in ("One", "Two", "Three"):
+            self.send("add", name, password="test-password")
+        with (
+            patch.object(omega_network, "scan", side_effect=RuntimeError("scan busy")),
+            patch.object(omega_network.time, "monotonic", side_effect=[10, 20, 99]),
+            patch.object(
+                omega, "start_client", side_effect=RuntimeError("offline")
+            ) as join,
+            patch.object(omega, "start_ap") as ap,
+            self.assertRaisesRegex(RuntimeError, "Restoring local"),
+        ):
+            omega_network.restore(
+                omega, omega_network.profiles(omega, "station"), ("test", "key")
+            )
+        join.assert_called_once()
+        self.assertEqual(join.call_args.kwargs["deadline"], 100)
+        ap.assert_called_once()
+
+    def test_radio_disabled_requires_explicit_stop(self):
+        self.send("add", "Local", role="ap", password="ap-password")
+        (omega.RUN / "ap").touch()
+        omega_network.write_preferences(omega, {omega_network.RADIO_DISABLED: "1"})
+        with (
+            patch.object(omega, "down_ap") as stop,
+            self.assertRaisesRegex(RuntimeError, "serial"),
+        ):
+            omega.wifi(omega.arguments("omega", ["wifi", "reload"]))
+        stop.assert_not_called()
+
+    def test_reload_restores_router_mode_with_active_ap(self):
+        self.send("add", "Local", role="ap", password="ap-password")
+        self.send("add", "Other", password="other-password")
+        (omega.RUN / "ap").touch()
+        state = omega.RUN / "ethernet.json"
+        state.write_text('{"mode":"router"}')
+        with (
+            patch.object(omega_network.signal, "signal"),
+            patch.object(omega, "down_ap", side_effect=state.unlink),
+            patch.object(omega, "down_client"),
+            patch.object(omega, "start_client") as station,
+            patch.object(omega, "start_ap") as ap,
+            patch.object(omega_network, "start_wired") as start,
+        ):
+            omega.wifi(omega.arguments("omega", ["wifi", "reload"]))
+        station.assert_not_called()
+        ap.assert_called_once()
+        start.assert_called_once_with(omega, "router")
+
+    def test_network_status_is_live_and_distinguishes_gateway_failure(self):
+        (omega.RUN / "ap-ssid").write_text(" Test AP \n")
+        (omega.RUN / "hostapd.conf").write_text("interface=ap0\nchannel=6\n")
+        (omega.RUN / "sharing.json").write_text("{}")
+        station = subprocess.CompletedProcess(
+            ["iw"],
+            0,
+            stdout="Connected to router\n\tSSID: Test\n\tfreq: 2437\n\tsignal: -85 dBm\n",
+        )
+        with (
+            patch.object(omega_network.subprocess, "run", return_value=station),
+            patch.object(omega, "run") as route,
+        ):
+            route.return_value.stdout = '[{"dst":"192.0.2.0/24"}]'
+            summary = self.send("status")
+            self.assertFalse(summary["sharing"])
+            self.assertFalse(summary["route"])
+            self.assertEqual(summary["ap"], " Test AP ")
+            self.assertEqual(summary["apChannel"], 6)
+            self.assertEqual(summary["channel"], 6)
+            self.assertEqual(summary["signal"], -85)
+            route.return_value.stdout = (
+                '[{"dst":"default","gateway":"192.168.3.100"},{"dst":"192.168.3.0/24"}]'
+            )
+            summary = self.send("status")
+            self.assertTrue(summary["overlap"])
+            self.assertFalse(summary["sharing"])
+            route.return_value.stdout = (
+                '[{"dst":"default","gateway":"192.0.2.1"},{"dst":"192.0.2.0/24"}]'
+            )
+            summary = self.send("status")
+            self.assertTrue(summary["sharing"])
+            self.assertEqual(summary["routerAddress"], "192.0.2.1")
+            route.side_effect = subprocess.TimeoutExpired("ip", 5)
+            self.assertIsNone(self.send("status")["route"])
+
+    def test_station_config_restricts_channels_and_dhcp_budget(self):
+        self.send("add", "First", password="example-network")
+        station = omega.load_profile("station")
+        with (
+            patch.object(omega, "connected_channel", side_effect=[None, 6]),
+            patch.object(omega, "wait_for"),
+            patch.object(omega_network.time, "monotonic", return_value=10),
+            patch.object(omega, "run") as run,
+        ):
+            omega.start_client(*station, deadline=32)
+        self.assertIn(
+            "freq_list=2412 2417 2422 2427 2432 2437 2442 2447 2452 2457 2462\n",
+            (omega.RUN / "wpa_supplicant.conf").read_text(),
+        )
+        self.assertEqual(run.call_args_list[1].kwargs["timeout"], 22)

@@ -55,9 +55,11 @@ class Profiles(unittest.TestCase):
             self.assertFalse(omega.profile_path("ap").exists())
 
     def test_preserve_existing_ap_and_station_only(self):
-        with patch.object(omega, "start_ap") as ap, patch.object(
-            omega, "start_client"
-        ) as station, patch.object(omega, "wait_for"):
+        with (
+            patch.object(omega, "start_ap") as ap,
+            patch.object(omega, "start_client") as station,
+            patch.object(omega, "wait_for"),
+        ):
             omega.save_profile("station", self.args, self.key)
             self.command("boot")
             station.assert_called_once()
@@ -85,11 +87,12 @@ class Profiles(unittest.TestCase):
         text = f"ssid2=53616d706c65\nchannel=9\nwpa_psk={self.key}\n"
         file = omega.RUN / "hostapd.conf"
         file.write_text(text)
-        with patch.object(omega, "daemon_pid", return_value=100), patch.object(
-            omega, "stop"
-        ), patch.object(omega, "run") as run, patch.object(
-            omega.getpass, "getpass"
-        ) as ask:
+        with (
+            patch.object(omega, "daemon_pid", return_value=100),
+            patch.object(omega, "stop"),
+            patch.object(omega, "run") as run,
+            patch.object(omega.getpass, "getpass") as ask,
+        ):
             ask.side_effect = ["fresh-network", "mismatched"]
             with self.assertRaisesRegex(ValueError, "do not match"):
                 self.command("passwd")
@@ -139,6 +142,10 @@ class Profiles(unittest.TestCase):
                     self.command("connect", "Failed", "--save")
         profile, key = omega.load_profile("station")
         self.assertEqual(
+            [p.ssid for p, _ in omega.omega_network.profiles(omega, "station")],
+            ["Updated", "Sample"],
+        )
+        self.assertEqual(
             (profile.ssid, profile.no_dhcp, key), ("Updated", True, self.key)
         )
         self.assertEqual(omega.PROFILES.stat().st_mode & 0o777, 0o700)
@@ -150,13 +157,60 @@ class Profiles(unittest.TestCase):
         self.command("forget", "station")
         self.assertFalse(omega.profile_path("station").exists())
 
+    def test_password_change_preserves_pending_ap_preferences(self):
+        omega.RUN.mkdir(mode=0o700)
+        (omega.RUN / "ap").touch()
+        (omega.RUN / "ap-ssid").write_text("Sample\n")
+        (omega.RUN / "hostapd.conf").write_text(
+            f"ssid2=53616d706c65\nchannel=9\nwpa_psk={self.key}\n"
+        )
+        self.args.channel = 2
+        self.args.hidden = True
+        self.args.address = "192.168.9.1"
+        omega.save_profile("ap", self.args, self.key)
+        with (
+            patch.object(omega, "daemon_pid", return_value=100),
+            patch.object(omega, "stop"),
+            patch.object(omega, "run") as run,
+            patch.object(omega.getpass, "getpass", return_value="new-test-only"),
+        ):
+            self.command("passwd")
+            saved, key = omega.load_profile("ap")
+            self.assertEqual(
+                (saved.channel, saved.address, saved.hidden), (2, "192.168.9.1", True)
+            )
+            self.assertNotEqual(key, self.key)
+            self.args.ssid = "Pending rename"
+            omega.save_profile("ap", self.args, self.key)
+            run.reset_mock()
+            with self.assertRaisesRegex(RuntimeError, "pending AP name"):
+                self.command("passwd")
+            run.assert_not_called()
+
+    def test_saved_ethernet_router_does_not_race_wifi_station(self):
+        for role in omega.ROLES:
+            omega.save_profile(role, self.args, self.key)
+        omega.omega_network.save_wired(omega, "router")
+        with (
+            patch.object(omega, "start_client") as station,
+            patch.object(omega, "start_ap") as ap,
+            patch.object(omega.omega_network, "start_wired") as wired,
+            patch.object(omega, "wait_for"),
+        ):
+            self.command("boot")
+        station.assert_not_called()
+        ap.assert_called_once()
+        wired.assert_called_once_with(omega, "router")
+
     def test_station_first_then_access_point(self):
         events = []
         with (
             patch.object(omega, "wait_for"),
             patch.object(omega, "start_ap", side_effect=lambda *a: events.append("ap")),
             patch.object(
-                omega, "start_client", side_effect=lambda *a: events.append("station")
+                omega,
+                "start_client",
+                side_effect=lambda *a, **kw: events.append("station"),
             ) as client,
         ):
             self.command("restore")

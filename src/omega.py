@@ -875,7 +875,7 @@ def boot_wifi():
                     "ap", argparse.Namespace(ssid=name, channel=6), wpa_key(name, "12345678")
                 )
             done.touch(mode=0o600)
-        saved_wifi(argparse.Namespace(mode="restore"))
+        saved_wifi(argparse.Namespace(mode="restore", boot=True))
     else:
         name = default_ssid()
         start_ap(argparse.Namespace(ssid=name, channel=6), wpa_key(name, "12345678"))
@@ -1005,7 +1005,15 @@ def saved_wifi(args):
         raise RuntimeError("Stop current Wi-Fi sessions first")
     wait_for(lambda: Path("/sys/class/net/wlan0").exists(), "No wlan0", 15)
     hw = sys.modules[__name__]
-    omega_network.restore(hw, omega_network.profiles(hw, "station"), profiles["ap"])
+    stations = omega_network.profiles(hw, "station")
+    if getattr(args, "boot", False):
+        try:
+            if omega_network.saved_wired(hw) in ("client", "router"):
+                stations = []
+        except (OSError, RuntimeError, ValueError):
+            # restore_wired reports an invalid saved mode after Wi-Fi comes up.
+            pass
+    omega_network.restore(hw, stations, profiles["ap"])
 
 
 def running(name, pid):
@@ -1043,9 +1051,13 @@ def stop(name):
 
 def connected_channel():
     output = subprocess.run(
-        ["iw", "dev", "wlan0", "link"], capture_output=True, text=True, check=False
+        ["iw", "dev", "wlan0", "link"],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=5,
     )
-    match = re.search(r"freq:\s*(\d+)", output.stdout)
+    match = re.search(r"^[ \t]*freq:\s*(\d+)", output.stdout, re.M)
     if not match:
         return None
     return (int(match[1]) - 2407) // 5
@@ -1097,11 +1109,18 @@ def ap_passwd():
     if count != 1:
         raise RuntimeError("Invalid hostapd configuration")
     persistent = "Debian ext4 persistent root" in read(ORIGIN).splitlines()
+    saved_ap = None
     if persistent:
         check_storage(create=True)
+        saved_ap = load_profile("ap")
+        if saved_ap and saved_ap[0].ssid != name:
+            raise RuntimeError(
+                "Apply the pending AP name before changing its passphrase"
+            )
     else:
         print("This RAM session will forget your Wi-Fi changes at reboot.")
     print(f"Reconnect to {name} with the new passphrase.", flush=True)
+
     # Restart the authenticator to replace all cached WPA state. The same
     # ap0, DHCP and SSH listeners stay in place across reassociation.
     def restart(data):
@@ -1109,7 +1128,14 @@ def ap_passwd():
         path = config("hostapd.conf", data)
         run("hostapd", "-B", "-P", str(RUN / "hostapd.pid"), path, **QUIET)
         wait_for(lambda: daemon_pid("hostapd"), "AP restart failed", 8)
-        run("ip", "addr", "replace", omega_network.active_address(sys.modules[__name__]) + "/24", "dev", "ap0")
+        run(
+            "ip",
+            "addr",
+            "replace",
+            omega_network.active_address(sys.modules[__name__]) + "/24",
+            "dev",
+            "ap0",
+        )
 
     # The operator may be changing the passphrase from an SSH terminal.
     previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -1117,9 +1143,16 @@ def ap_passwd():
         try:
             restart(updated)
             if persistent:
-                args = argparse.Namespace(ssid=name, channel=int(channel[1]),
-                    address=omega_network.active_address(sys.modules[__name__]),
-                    hidden="ignore_broadcast_ssid=1" in conf.splitlines())
+                args = (
+                    saved_ap[0]
+                    if saved_ap
+                    else argparse.Namespace(
+                        ssid=name,
+                        channel=int(channel[1]),
+                        address=omega_network.active_address(sys.modules[__name__]),
+                        hidden="ignore_broadcast_ssid=1" in conf.splitlines(),
+                    )
+                )
                 save_profile("ap", args, key)
         except (OSError, RuntimeError, subprocess.SubprocessError):
             restart(conf)
@@ -1139,9 +1172,13 @@ def down_client():
 
 
 def start_ap(args, key):
-    address = omega_network.ap_address(getattr(args, "address", omega_network.DEFAULT_AP))
+    address = omega_network.ap_address(
+        getattr(args, "address", omega_network.DEFAULT_AP)
+    )
     wired = omega_network.wired_mode(sys.modules[__name__])
-    if wired in ("bridge", "router") or (wired == "host" and address == str(omega_network.LAN[1])):
+    if wired in ("bridge", "router") or (
+        wired == "host" and address == str(omega_network.LAN[1])
+    ):
         raise RuntimeError("Run onion ethernet off before changing networks")
     channel = connected_channel() or args.channel
     if not 1 <= channel <= 11:
@@ -1199,7 +1236,11 @@ ap_isolate=1
             else:
                 run(str(web), "start", timeout=130)
         except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
-            print("Web console unavailable. Check /run/omega-web.log:", error, file=sys.stderr)
+            print(
+                "Web console unavailable. Check /run/omega-web.log:",
+                error,
+                file=sys.stderr,
+            )
     if MDNS.exists():
         if subprocess.run([str(MDNS), "start"], timeout=12).returncode:
             print("Local name discovery unavailable", file=sys.stderr)
@@ -1207,10 +1248,18 @@ ap_isolate=1
             print("Local name:", read(RUN / "mdns"))
 
 
-def start_client(args, key):
-    if omega_network.wired_mode(sys.modules[__name__]) != "off":
+def start_client(args, key, *, deadline=None):
+    def remaining(maximum):
+        if deadline is None:
+            return maximum
+        left = deadline - time.monotonic()
+        if left < 1:
+            raise RuntimeError("Router connection timed out")
+        return min(maximum, left)
+
+    if omega_network.wired_mode(sys.modules[__name__]) not in ("off", "host"):
         raise RuntimeError("Run onion ethernet off before connecting to Wi-Fi")
-    iface = Path("/sys/class/net/wlan0")
+    iface = WLAN
     if (RUN / "station").exists() or connected_channel() or (RUN / "ap").exists():
         raise RuntimeError("Stop current Wi-Fi sessions first")
     if not iface.exists():
@@ -1228,6 +1277,7 @@ network={{
     key_mgmt=WPA-PSK
     pairwise=CCMP
     scan_ssid=1
+    freq_list={" ".join(omega_network.FREQUENCIES)}
 }}
 """,
         )
@@ -1242,8 +1292,9 @@ network={{
             "nl80211",
             "-c",
             conf,
+            timeout=remaining(10),
         )
-        wait_for(connected_channel, "No WPA2 association within 40 seconds", 40)
+        wait_for(connected_channel, "No WPA2 association before timeout", remaining(40))
         if connected_channel() not in range(1, 12):
             raise RuntimeError("Choose a 2.4 GHz network on channels 1..11")
         if not args.no_dhcp:
@@ -1256,7 +1307,7 @@ network={{
                 "-lf",
                 str(RUN / "dhclient.leases"),
                 "wlan0",
-                timeout=90,
+                timeout=remaining(90),
             )
         run("ip", "-brief", "address", "show", "wlan0")
     except BaseException:
@@ -1293,8 +1344,15 @@ def wifi(args):
         run("iw", "dev", "wlan0", "link")
         address = omega_network.active_address(sys.modules[__name__])
         print(f"SSH: ssh root@{address}" if daemon_pid("sshd") else "SSH: stopped")
-        uplink = "lan0" if omega_network.wired_mode(sys.modules[__name__]) == "router" else "wlan0"
-        print("Internet sharing:", "via " + uplink if (RUN / "sharing.json").exists() else "off")
+        uplink = (
+            "lan0"
+            if omega_network.wired_mode(sys.modules[__name__]) == "router"
+            else "wlan0"
+        )
+        print(
+            "Internet sharing:",
+            "via " + uplink if (RUN / "sharing.json").exists() else "off",
+        )
         return
     if args.mode == "ap-stop":
         down_ap()
@@ -1304,13 +1362,25 @@ def wifi(args):
     else:
         if args.save:
             check_storage()
+            hw = sys.modules[__name__]
+            if args.mode == "connect":
+                others = [
+                    p
+                    for p in omega_network.profiles(hw, "station")
+                    if p[0].ssid != args.ssid
+                ]
+                if len(others) >= omega_network.LIMIT:
+                    raise ValueError("Remove a station profile before saving another")
         key = password_key(args.ssid, args.password_stdin)
         if args.mode == "ap":
             start_ap(args, key)
         else:
             start_client(args, key)
         if args.save:
-            save_profile("ap" if args.mode == "ap" else "station", args, key)
+            if args.mode == "ap":
+                save_profile("ap", args, key)
+            else:
+                omega_network.store(hw, "station", [(args, key), *others])
 
 
 def status(args):

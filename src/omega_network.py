@@ -623,12 +623,24 @@ def parse_scan(text, max_age_ms=None):
             continue
         ssid = decode_ssid(name[1])
         signal_dbm = int(power[1])
+        if freq[1] not in FREQUENCIES or not ssid:
+            continue
         channel = (int(freq[1]) - 2407) // 5
-        if not 1 <= channel <= 11 or not ssid:
+        # Restrict the authentication suite to the RSN block. An adjacent
+        # WPA1 record, FT/PSK or PSK/SHA-256 alone is not a WPA-PSK offer.
+        rsn = re.search(
+            r"^[ \t]*RSN:[^\n]*\n((?:[ \t]+\*[^\n]*(?:\n|$))*)", block, re.M
+        )
+        suites = (
+            re.search(r"Authentication suites:\s*([^\n]*)", rsn[1]) if rsn else None
+        )
+        wpa2 = bool(suites and "PSK" in suites[1].split())
+        previous = results.get(ssid)
+        if previous and (wpa2, signal_dbm) <= (
+            previous["encryption"] == "psk2",
+            previous["signal"],
+        ):
             continue
-        if signal_dbm <= results.get(ssid, {}).get("signal", -200):
-            continue
-        wpa2 = "RSN:" in block and re.search(r"Authentication suites:.*\bPSK\b", block)
         results[ssid] = dict(
             ssid=ssid,
             channel=channel,
@@ -863,23 +875,71 @@ def update(hw, req, entries):
     return entries
 
 
+def uplink_status(hw, iface, connected):
+    """Report local facts without probing the Internet or scanning the radio."""
+    if not connected:
+        return {"route": False, "overlap": False, "routerAddress": None}
+    try:
+        output = hw.run(
+            "ip",
+            "-j",
+            "-4",
+            "route",
+            "show",
+            "dev",
+            iface,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        routes = json.loads(output.stdout)
+        gateway = next((r for r in routes if r.get("dst") == "default"), None)
+        local = ap_subnet(hw)
+        overlap = any(
+            r.get("dst") not in (None, "default")
+            and local.overlaps(ipaddress.ip_network(r["dst"], strict=False))
+            for r in routes
+        )
+        address = gateway.get("gateway") if gateway else None
+        return {
+            "route": gateway is not None,
+            "overlap": overlap,
+            "routerAddress": str(ipaddress.IPv4Address(address)) if address else None,
+        }
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {"route": None, "overlap": None, "routerAddress": None}
+
+
 def restore(hw, stations, ap):
-    """One radio. Try known networks in priority order, then restore the AP."""
+    """Keep AP recovery bounded even when many saved networks are absent."""
     config = preferences(hw)
     if config.get(RADIO_DISABLED) == "1":
         print("Saved radio setting is disabled. Enable it over UART.")
         return
-    if config.get(STA_DISABLED) == "1":
+    if config.get(STA_DISABLED) == "1" or wired_mode(hw) in ("client", "router"):
         stations = []
+    stations = [s for s in stations if not getattr(s[0], "disabled", False)]
+    deadline = time.monotonic() + 90 if ap and stations else None
+    if len(stations) > 1:
+        try:
+            visible = {row["ssid"] for row in scan(hw) if row["encryption"] == "psk2"}
+        except (OSError, RuntimeError, subprocess.SubprocessError):
+            visible = set()
+        # Stable partition. Missing names may be hidden or briefly out of range.
+        stations.sort(key=lambda s: s[0].ssid not in visible)
     error = None
     for profile in stations:
-        if getattr(profile[0], "disabled", False):
-            continue
+        if deadline is not None and deadline - time.monotonic() < 2:
+            error = RuntimeError("Router connection timed out. Restoring local Wi-Fi.")
+            break
         try:
-            hw.start_client(*profile)
+            if deadline is None:
+                hw.start_client(*profile)
+            else:
+                hw.start_client(*profile, deadline=deadline)
             error = None
             break
-        except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
             error = exc
     if ap:
         hw.start_ap(*ap)
@@ -909,21 +969,34 @@ def manage(hw, req):
         )
         match = re.search(r"^\s*SSID: (.+)$", link.stdout, re.M)
         signal = re.search(r"^\s*signal:\s*(-?\d+) dBm", link.stdout, re.M)
+        freq = re.search(r"^[ \t]*freq:\s*(\d+)", link.stdout, re.M)
         name = hw.RUN / "ap-ssid"
         uplink = "lan0" if wired_mode(hw) == "router" else "wlan0"
+        connected = bool(match or uplink == "lan0")
+        routes = uplink_status(hw, uplink, connected)
+        ap_config = hw.RUN / "hostapd.conf"
+        active = None
+        if name.is_file() and ap_config.is_file():
+            active = re.search(r"^channel=(\d+)$", hw.read(ap_config), re.M)
         return {
+            **routes,
             "persistent": persistent,
             "station": decode_ssid(match[1]) if match else None,
             "signal": int(signal[1]) if signal else None,
             "sharing": (hw.RUN / "sharing.json").exists()
-            and bool(match or uplink == "lan0")
+            and connected
+            and routes["route"] is True
+            and not routes["overlap"]
             and name.is_file(),
             "uplink": uplink,
-            "ap": hw.read(name) if name.exists() else None,
+            "ap": name.read_text().rstrip("\n") if name.is_file() else None,
             "address": active_address(hw) if name.exists() else None,
             "local": hw.read(hw.RUN / "mdns") if (hw.RUN / "mdns").is_file() else None,
             "ssh": bool(hw.daemon_pid("sshd")),
-            "channel": hw.connected_channel(),
+            "channel": (int(freq[1]) - 2407) // 5
+            if freq and freq[1] in FREQUENCIES
+            else None,
+            "apChannel": int(active[1]) if active else None,
         }
     if persistent:
         hw.check_storage()
@@ -939,7 +1012,7 @@ def manage(hw, req):
             entries = [
                 (
                     argparse.Namespace(
-                        ssid=hw.read(hw.RUN / "ap-ssid"),
+                        ssid=(hw.RUN / "ap-ssid").read_text().rstrip("\n"),
                         channel=int(channel[1]),
                         address=active_address(hw),
                         hidden="ignore_broadcast_ssid=1" in conf.splitlines(),
@@ -968,14 +1041,33 @@ def command(hw, args):
         print(json.dumps(scan(hw)))
     elif args.mode == "reload":
         hw.check_storage()
-        preferences(hw)
+        settings = preferences(hw)
         stations = profiles(hw, "station")
         ap = hw.load_profile("ap")
-        if not ap and (hw.RUN / "ap").exists() and not args.allow_ap_stop:
+        if (
+            (not ap or settings.get(RADIO_DISABLED) == "1")
+            and (hw.RUN / "ap").exists()
+            and not args.allow_ap_stop
+        ):
             raise RuntimeError(
-                "No saved AP. Use the serial console and --allow-ap-stop to disable it."
+                "Reload would stop the AP. Use the serial console and --allow-ap-stop to disable it."
             )
+        wired = wired_mode(hw)
+        if (
+            wired in ("host", "bridge")
+            and ap
+            and getattr(ap[0], "address", DEFAULT_AP) == str(LAN[1])
+        ):
+            raise RuntimeError(
+                "Choose another AP subnet before reloading Ethernet host mode"
+            )
+        if wired == "router":
+            stations = []
         signal.signal(signal.SIGHUP, signal.SIG_IGN)
         hw.down_ap()
         hw.down_client()
-        restore(hw, stations, ap)
+        try:
+            restore(hw, stations, ap)
+        finally:
+            if wired in ("bridge", "router") and wired_mode(hw) == "off":
+                start_wired(hw, wired)

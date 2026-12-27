@@ -245,6 +245,10 @@ omega wifi profiles
 
 You can use either role alone. When both are saved, the station starts first. If that connection fails, the saved local AP can still start. The background restore leaves the serial login available. Check `/run/omega-wifi-start` after startup for `ready` or `failed`, then use `omega wifi status` to inspect the interfaces. After `omega wifi forget all` on Persistent, no AP reappears on reboot.
 
+On the development branch, `omega wifi connect NAME --save` moves a successful connection to the top and preserves other saved profiles. With multiple enabled networks, restore tries visible WPA2 networks in saved order before hidden or missing ones. When an AP is saved, the station scan, association and DHCP share a 90-second budget. Starting the AP and local services takes additional time. A saved Ethernet router or client takes priority over a Wi-Fi uplink. To turn off the entire radio from a running AP, use `omega wifi reload --allow-ap-stop` from UART after committing the radio setting.
+
+`wifi -j status` shows the active AP channel, router address, default route and any overlapping subnet. These local checks do not contact outside sites. If `overlap` is true, [change the AP address](console.md#change-the-access-point-address). Changing the Wi-Fi password now preserves the preferred offline channel even while the AP follows a router.
+
 Each profile includes the network name and a derived WPA2 key. **Treat that key like a password.** Files under `/etc/omegapi` are readable only by root, and the filesystem is unencrypted. Keep private copies of the disk secure. The helper never imports OpenWrt settings or credentials.
 
 ```sh
