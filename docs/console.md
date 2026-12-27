@@ -127,3 +127,5 @@ Save open work first. Updating closes web sessions, including Terminal. The inst
 ### Development build checks
 
 Open Wi-Fi to see the active channel, gateway and any subnet collision. If multiple routers have the same name, choose a specific BSSID in the router form. Leave the field empty to allow roaming. Under Settings, check the clock before choosing **Sync now**. The GPS app shows speed and course if the attached receiver provides them. These additions are on the development branch.
+
+**Ready to apply** stays visible when you close and reopen Wi-Fi. When the Omega cannot join a saved router at boot, the local AP can still come up. Check the signal, password and 2.4 GHz channel, then apply again. If a saved UCI setting disables the whole radio, use UART to re-enable it before trying to restart Wi-Fi in the browser.
