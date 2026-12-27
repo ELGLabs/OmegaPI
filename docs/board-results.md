@@ -2,11 +2,21 @@
 
 These observations apply to one MT7688 module with a 128 MiB RAM / 32 MiB NOR configuration, an Onion Arduino Dock 2, a CH340 UART0 console and a 7.44 GiB SDHC card. The original firmware reports the board as an Omega2+. The first experiments used an OpenWrt extroot on the card. Later tests used a dedicated Debian card.
 
-## Later Persistent card and console
+## Console v0.5.0 on a Persistent card
+
+The [in-place update](console.md#update-a-persistent-card) was tested over UART from Console v0.4.2 on Debian 12.15. The 1,776,812-byte archive matched the [published v0.5.0 package](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.5.0) byte for byte. The installer made a backup and restarted the web service. The board stayed powered on with the existing kernel, SD partitions, U-Boot and AVR sketch.
+
+- The board reported Console 0.5.0, all 20 app entries and the expected hardware status. The web Wi-Fi scan returned two nearby networks.
+- The AP and SSH processes kept the same PIDs. Wi-Fi profiles, SSH host public key and HTTPS certificate retained their checksums. The saved file listing, sizes and modification times were unchanged.
+- No GPIO outputs or Dock reset lines were driven in this update. The [Android and desktop checks](build.md#console-and-cli) used a local HTTPS fixture. The [full-image boot and peripheral tests](https://github.com/ELGLabs/OmegaPI/actions/runs/52048377601) ran in MIPS emulation.
+
+This trial covers the console and CLI. The full v0.5.0 card and matching bootloader still need a physical cold boot. For a board with a working boot pair, use the application update to keep that pair.
+
+## Earlier Persistent card and console
 
 A full card write over UART was verified by reading back all 7,990,149,120 bytes and comparing SHA-256. A normal power cycle booted Debian 12.15 on an ext4 root. The owner joined the AP and connected over SSH. After the console fixes, the owner also confirmed that an Android browser could scan nearby networks and open the apps. A local page loading successfully did not guarantee upstream reception. Check the antenna on custom hardware.
 
-These observations predate the bilingual launcher, new kernel drivers and USB data service. [Development tests](build.md#console-and-cli) use virtual peripherals and a local HTTPS server for those features. The timings below refer to the earlier RAM overlay.
+The timings below refer to the earlier RAM overlay.
 
 ## Automatic boot from power-on
 
