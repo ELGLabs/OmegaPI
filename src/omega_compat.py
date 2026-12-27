@@ -43,6 +43,7 @@ RUNLEVEL = Path("/etc/rc2.d")
 
 SERVICES = {
     "gps": ("info",),
+    "i2c_exp": ("status", "pwm-exp", "relay-exp", "oled-exp"),
     "system": ("board", "info"),
     "network.device": ("status",),
     "network.interface": ("dump",),
@@ -390,11 +391,152 @@ def onion_call(hw, method, data):
     raise ValueError("Unsupported Onion method")
 
 
+def expansion_args(method, data):
+    """Map the documented i2c_exp object to the existing Debian drivers."""
+    fields(
+        data,
+        ("command", "params", "option")
+        if method == "oled-exp"
+        else ("command", "params"),
+        ("command",),
+    )
+    command = data["command"]
+    params = data.get("params", {})
+    if not isinstance(params, dict):
+        raise ValueError("Expected expansion parameters")
+    args = ["-j"]
+    if method == "relay-exp":
+        if command not in ("set", "get"):
+            raise ValueError("Use set or get")
+        required = ("channel", "state") if command == "set" else ("channel",)
+        fields(params, (*required, "address"), required)
+        if "address" in params:
+            address = str(params["address"])
+            if re.fullmatch("0[xX]2[0-7]", address):
+                args.extend(["-a", address])
+            elif re.fullmatch("[01]{3}", address):
+                args.extend(["-s", address])
+            else:
+                raise ValueError(
+                    "Expected DIP switches or an address from 0x20 to 0x27"
+                )
+        channel = str(params["channel"])
+        if channel not in ("0", "1") and not (channel == "all" and command == "set"):
+            raise ValueError("Expected relay channel 0 or 1")
+        if command == "get":
+            return args + ["read", channel]
+        state = str(params["state"])
+        if state not in ("on", "off", "1", "0"):
+            raise ValueError("Use on or off")
+        return args + [channel, state]
+    if method == "pwm-exp":
+        if command in ("init", "sleep"):
+            fields(params, ())
+            return args + ["-i" if command == "init" else "-s"]
+
+        def numeric(key):
+            raw = str(params[key])
+            if not re.fullmatch(r"[0-9]{1,6}(?:\.[0-9]{1,8})?", raw):
+                raise ValueError("Expected a nonnegative PWM value")
+            return raw
+
+        if command == "set":
+            fields(
+                params, ("channel", "duty", "delay", "frequency"), ("channel", "duty")
+            )
+            if "frequency" in params:
+                args.extend(["-f", numeric("frequency")])
+            values = [numeric("duty")]
+            if "delay" in params:
+                values.append(numeric("delay"))
+        elif command == "set-period":
+            fields(
+                params, ("channel", "pulse", "period"), ("channel", "pulse", "period")
+            )
+            args.append("-p")
+            values = [numeric("pulse"), numeric("period")]
+        else:
+            raise ValueError("Use init, set, set-period or sleep")
+        channel = str(params["channel"])
+        if channel != "all" and not re.fullmatch(r"[0-9]|1[0-5]", channel):
+            raise ValueError("Use a channel from 0 to 15 or all")
+        return args + [channel, *values]
+    if method == "oled-exp" and command == "set":
+        option = data.get("option", "")
+        if option not in ("", "i", "c", "ic", "ci"):
+            raise ValueError("Use i to initialize or c to clear")
+        if option:
+            args.append("-" + option)
+        if not option and not params:
+            raise ValueError("Missing OLED command")
+        fields(
+            params,
+            (
+                "power",
+                "invert",
+                "dim",
+                "brightness",
+                "writeByte",
+                "cursor",
+                "cursorPixel",
+                "write",
+                "scroll",
+            ),
+        )
+        args.append("--")
+        for name, value in params.items():
+            if type(value) not in (str, int) or "\0" in str(value):
+                raise ValueError("Expected OLED command text or a number")
+            args.extend([name, str(value)])
+        return args
+    raise ValueError("Unsupported expansion command")
+
+
+def expansion_call(hw, method, data):
+    if method == "status":
+        fields(data, ())
+        return {"status": "good"}
+    if os.geteuid():
+        raise ValueError("Run hardware commands as root")
+    argv = expansion_args(method, data)
+    try:
+        response = hw.run(
+            "/usr/local/sbin/" + method,
+            *argv,
+            text=True,
+            capture_output=True,
+            timeout=14,
+        )
+    except subprocess.CalledProcessError:
+        return {
+            "status": "failure",
+            "error": "Check the command, I2C mode and expansion wiring",
+        }
+    result = json.loads(response.stdout)
+    out = {"status": "success"}
+    if method == "relay-exp":
+        channel = str(data["params"]["channel"])
+        if data["command"] == "set":
+            state = "1" if str(data["params"]["state"]) in ("1", "on") else "0"
+        else:
+            state = {"ON": "1", "OFF": "0"}[result["RELAY" + channel]]
+        out.update(channel=channel, state=state)
+    elif method == "oled-exp":
+        option = data.get("option", "")
+        out.update(
+            options="-" + option if option else "",
+            commands=shlex.join(argv[argv.index("--") + 1 :]),
+        )
+    return out
+
+
 def query(hw, service, method, data=None):
     if method not in SERVICES.get(service, ()):
         raise ValueError("Use ubus -v list for supported calls")
     if data is None:
         data = {}
+    if service == "i2c_exp":
+        return expansion_call(hw, method, data)
     if service == "onion":
         return onion_call(hw, method, data)
     if service == "network.device":

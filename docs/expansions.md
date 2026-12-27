@@ -17,6 +17,22 @@ All PWM Expansion outputs share the frequency set by `-f`. Use `-p` for pulse an
 
 Select [the correct Power Dock](docks.md#power-dock) before lighting the battery LEDs. Use `power-dock -l` on the original Power Dock. The newer `power-dock2 -j` reads voltage only. Add `--indicator` to light its LEDs. GPIO16 and GPIO19 have other roles on Arduino Dock 2.
 
+## Onion expansion commands on the development branch
+
+The local `i2c_exp` service accepts the [Onion expansion JSON format](https://github.com/OnionIoT/i2c-exp-driver/tree/0379a6ee3c7fe8ce54e8bf161e8ec7a448fc3572). Run `ubus -v list i2c_exp` to list the methods. `ubus call i2c_exp status` checks the adapter without touching I²C. Only run the examples for hardware you actually connected, with the pins in I²C mode.
+
+Read channel 0 on a Relay Expansion with all three switches at zero.
+
+```sh
+ubus call i2c_exp relay-exp '{"command":"get","params":{"channel":0,"address":"000"}}'
+```
+
+The relay also accepts a hex address such as `0x27`. A `set` request takes a `state` of `on` or `off`. The PWM Expansion accepts `init`, `sleep`, `set` and `set-period`. Frequency is shared by all channels. The OLED accepts `i` to initialize and `c` to clear. This example changes the attached display.
+
+```sh
+ubus call i2c_exp oled-exp '{"command":"set","option":"ic","params":{"write":"Hello Omega"}}'
+```
+
 ## Additional apps
 
 On the development branch, the GPS app and `omega-serial gps` combine matching RMC and GGA samples for a single UTC fix. Available fields include altitude in metres, satellite count, speed in km/h and course in degrees. `ubus call gps info` provides the [Onion ogps](https://github.com/OnionIoT/ogps/tree/9f93b8269519d81f5f874574b5329909cac0315c) string fields and reports missing measurements as empty strings. No GPS daemon runs in the background.

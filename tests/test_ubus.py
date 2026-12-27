@@ -200,3 +200,98 @@ class OnionBus(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             self.call("status", {"name": "other"}, "network.device")
+
+    def test_expansion_calls_reuse_existing_command_plans(self):
+        import expansion_cli as cli
+        import subprocess
+
+        self.assertEqual(self.call("status", service="i2c_exp"), dict(status="good"))
+        self.run_hw.assert_not_called()
+        examples = [
+            (
+                "relay-exp",
+                {"command": "get", "params": {"channel": 1, "address": "101"}},
+                ["-j", "-s", "101", "read", "1"],
+            ),
+            (
+                "relay-exp",
+                {
+                    "command": "set",
+                    "params": {"channel": "all", "state": "off", "address": "0x22"},
+                },
+                ["-j", "-a", "0x22", "all", "off"],
+            ),
+            (
+                "pwm-exp",
+                {
+                    "command": "set-period",
+                    "params": {"channel": 9, "pulse": "1.5", "period": 20},
+                },
+                ["-j", "-p", "9", "1.5", "20"],
+            ),
+            (
+                "pwm-exp",
+                {
+                    "command": "set",
+                    "params": {
+                        "channel": "all",
+                        "duty": 50,
+                        "delay": 2,
+                        "frequency": "100",
+                    },
+                },
+                ["-j", "-f", "100", "all", "50", "2"],
+            ),
+            ("pwm-exp", {"command": "sleep"}, ["-j", "-s"]),
+            ("oled-exp", {"command": "set", "option": "i"}, ["-j", "-i", "--"]),
+            (
+                "oled-exp",
+                {"command": "set", "option": "c", "params": {"write": "--Hello Omega"}},
+                ["-j", "-c", "--", "write", "--Hello Omega"],
+            ),
+        ]
+        for method, data, expected in examples:
+            with self.subTest(method=method, data=data):
+                args = compat.expansion_args(method, data)
+                self.assertEqual(args, expected)
+                opt = cli.parse(method, args)
+                plan = {
+                    "pwm-exp": cli.pwm_plan,
+                    "relay-exp": cli.relay_plan,
+                    "oled-exp": cli.oled_plan,
+                }[method](opt)
+                self.assertTrue(plan)
+                self.run_hw.return_value.stdout = '{"RELAY1":"ON"}'
+                result = self.call(method, data, service="i2c_exp")
+                self.assertEqual(result["status"], "success")
+                if data["command"] == "get":
+                    self.assertEqual(
+                        result, dict(status="success", channel="1", state="1")
+                    )
+                self.assertEqual(
+                    self.run_hw.call_args.args, ("/usr/local/sbin/" + method, *expected)
+                )
+        self.run_hw.side_effect = subprocess.CalledProcessError(1, "relay-exp")
+        self.assertEqual(
+            self.call(examples[0][0], examples[0][1], service="i2c_exp")["status"],
+            "failure",
+        )
+
+    def test_expansion_validation_before_dispatch(self):
+        for method, invalid in [
+            ("pwm-exp", {"command": "set", "params": {"duty": None, "channel": 0}}),
+            ("pwm-exp", {"command": "init", "params": {"channel": "0"}}),
+            (
+                "relay-exp",
+                {"command": "get", "params": {"address": "0x40", "channel": 0}},
+            ),
+            (
+                "relay-exp",
+                {"command": "set", "params": {"state": "on", "channel": True}},
+            ),
+            ("oled-exp", {"command": "set", "option": "x"}),
+            ("oled-exp", {"command": "set", "params": {"draw": "foo"}}),
+        ]:
+            with self.assertRaises(ValueError):
+                self.call(method, invalid, service="i2c_exp")
+        self.run_hw.assert_not_called()
