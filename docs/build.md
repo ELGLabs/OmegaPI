@@ -167,4 +167,29 @@ Push a signed annotated version tag such as `v0.6.0` on a reviewed commit to sta
 
 If a release runner times out after the same commit has already passed the full build, open **Actions → Release U-Boot and Debian 12 → Run workflow** on `main`. To publish, fill in **both** the existing signed tag and the numeric ID from the successful main push build URL. This path requires a GitHub-verified annotated tag and commit, the original repository, the same commit SHA and all four unexpired artifacts from that one run. The workflow checks the artifact digests and executes the tagged revision's release checks. It refuses to replace a published release. The original v0.1.0 pair is excluded.
 
+#### If GitHub keeps the verified release in draft
+
+GitHub can [require workflow write permission](https://docs.github.com/en/rest/releases/releases#update-a-release) when the target commit and the default branch differ under `.github/workflows/`. The built-in Actions token cannot receive this permission. A maintainer who already has the required access can finish the existing draft from their own checkout.
+
+1. Confirm the workflow reached **GitHub verified all release assets**. Use the run's exact tag and source commit. If a check failed or a download is missing, stop and resolve that issue.
+2. From the repository root, verify the tag locally and compare the downloaded manifest to GitHub's digests. Review the draft and its release notes before publishing. Use a new temporary folder so files from another build cannot be mixed in.
+
+```sh
+set -eu
+tag=v0.6.0  # Replace with the pending tag
+dir=$(mktemp -d)
+git verify-tag "$tag"
+sha=$(git rev-parse "$tag^{commit}")
+test "$(gh api "repos/ELGLabs/OmegaPI/commits/$tag" --jq .sha)" = "$sha"
+gh release view "$tag" --json isDraft,assets >"$dir/draft.json"
+gh release download "$tag" -D "$dir" -p SHA256SUMS -p SD-REVISION -p KERNEL_REVISION
+python3 .github/release/verify-assets.py "$dir/draft.json" "$dir/SHA256SUMS"
+(cd "$dir" && grep -E '  (SD-REVISION|KERNEL_REVISION)$' SHA256SUMS | shasum -a 256 -c -)
+test "$(cat "$dir/SD-REVISION")" = "$sha"
+test "$(git show "$tag:scripts/linux.commit")" = "$(cat "$dir/KERNEL_REVISION")"
+gh release view "$tag"
+```
+
+3. After reviewing these results, publish the verified draft with `gh release edit "$tag" --verify-tag --target "$sha" --draft=false --latest`. Check the public page and download the files again. The signed tag stays unchanged.
+
 The first release, `v0.1.0`, preserves boot set `bbdfc2e558a56b07` for boards already pinned to that kernel. Rebuilding from a moving mirror would change the pair. Actions takes the archived boot kit and matching sources from revision [1005158](https://github.com/ELGLabs/OmegaPI/tree/1005158), verifies the [two input hashes](../.github/release/v0.1.0.sha256), builds both whole-card images, boots them in QEMU and runs the [U-Boot filesystem reader](https://github.com/ELGLabs/omega2-bootloader/tree/0ee7d63) against each. The compatible monitor checks the root ID, kernel length and CRC32 recorded in `monitor-pair.h`. New releases can require a new pairing even if the Debian version stays the same.

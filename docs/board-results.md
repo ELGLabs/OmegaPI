@@ -4,7 +4,7 @@ These observations apply to one MT7688 module with a 128 MiB RAM / 32 MiB NOR co
 
 ## Dock controls in v0.6.0
 
-We updated an existing v0.5.0 installation over CH340 with the [offline installer](console.md#update-a-persistent-card). The host and board agreed on the 1,815,312-byte package digest. The installer backed up changed application files. Its post-checks found the same SSH and AP processes, certificate, wireless profiles and workspace contents. The Wi-Fi scan through the installed console returned two networks.
+We updated an existing v0.5.0 installation over CH340 with the [offline installer](console.md#update-a-persistent-card). The 1,815,312-byte package matched the [public v0.6.0 download](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0) byte for byte. The installer backed up changed application files. Its post-checks found the same SSH and AP processes, certificate, wireless profiles and workspace contents. The Wi-Fi scan through the installed console returned two networks.
 
 ### Physical test on Arduino Dock 2
 
@@ -21,6 +21,8 @@ For a one-time trial, we built [the v0.6.0 kernel source](https://github.com/ELG
 | End state | No exported GPIOs or PWM channels. AP, web and SSH were available. The ATmega sketch, SD boot files and SPI NOR were left in place. |
 
 **Next power cycle** loads the original paired kernel. The v0.6.0 web and CLI update persists. The public v0.6.0 card uses a different carrier ID. Its full boot pair still needs a physical cold boot.
+
+The [successful build](https://github.com/ELGLabs/OmegaPI/actions/runs/52081278787) used the exact signed tag commit. The separate tag job hit the original five-minute disk-test deadline. The [release job](https://github.com/ELGLabs/OmegaPI/actions/runs/52097577129) verified the build and all 14 uploads. GitHub denied the final publish operation to the workflow token. A maintainer session completed publication of the verified draft. A second download confirmed both card checksums, matching U-Boot and kernel revisions and the same DTB as the RAM trial. [Subsequent CI](https://github.com/ELGLabs/OmegaPI/actions/runs/52090463101) passed with separate guest command deadlines and the additional DTB and AVR checks.
 
 ### Emulation and limits
 
