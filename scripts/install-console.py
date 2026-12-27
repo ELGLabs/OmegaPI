@@ -153,12 +153,37 @@ def existing_install(files, root=Path("/"), base=BASE):
     """Match the entire previous payload, including the command aliases."""
     old = root / HW
     require(old.is_file() and not old.is_symlink(), "Unknown omega installation")
-    fresh = digest(old) == OLD
+    old_hw = digest(old)
+    fresh = old_hw == OLD
     known = {HW: OLD}
     new_links = set(DOCK_ALIASES) | set(NEW_ALIASES)
     if not fresh:
         known = {}
-        old_hw = digest(old)
+        current = base / "files"
+        if digest(current / HW) == old_hw:
+            # An exact re-run must also work before this development build
+            # has a published manifest. Check every file and command link.
+            exact = True
+            matched = {}
+            for rel in files:
+                src, dst = current / rel, root / rel
+                require(
+                    dst.parent.resolve() == dst.parent,
+                    "Unexpected redirected directory",
+                )
+                if src.is_symlink():
+                    if not dst.is_symlink() or os.readlink(dst) != os.readlink(src):
+                        exact = False
+                        break
+                elif (
+                    dst.is_symlink() or not dst.is_file() or digest(dst) != digest(src)
+                ):
+                    exact = False
+                    break
+                else:
+                    matched[rel] = digest(src)
+            if exact:
+                return [], matched
         for manifest in sorted(base.glob("console-0.[456].*.sha256")):
             candidate = {}
             for line in manifest.read_text().splitlines():

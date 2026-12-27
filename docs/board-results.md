@@ -20,7 +20,13 @@ For a one-time trial, we built [the v0.6.0 kernel source](https://github.com/ELG
 | I²S and UART2 | The I²S group accepted I²S and PCM. UART2 accepted GPIO and PWM23. All tested groups returned to their boot modes. |
 | End state | No exported GPIOs or PWM channels. AP, web and SSH were available. The ATmega sketch, SD boot files and SPI NOR were left in place. |
 
-**Next power cycle** loads the original paired kernel. The v0.6.0 web and CLI update persists. The public v0.6.0 card uses a different carrier ID. Its full boot pair still needs a physical cold boot.
+### Subsequent automatic boot on the existing card
+
+On 27 December 2026 we built a matching U-Boot from [the pinned source](https://github.com/ELGLabs/omega2-bootloader/commit/0ee7d63797a7425095e9e56672ea9ce8f3a7fb8e) for that same kernel and carrier. The new monitor first loaded the kernel from SD in a RAM trial. After installation we verified the full 192 KiB monitor and the unchanged 33,357,824 bytes beyond it. With the SD card inserted and no button pressed, the serial console reached Debian login in about 42 seconds from the first boot output. PID 1 was SysV init and the writable root remained on partition 2.
+
+An earlier RAM trial had stopped responding after a wireless MCU timeout. During the later 70-minute check, the station reconnected several times at a weak signal but no MCU timeout or storage error was reported. The web console, SSH, DHCP and sharing state were available. Installing Debian chrony on that older root restored the clock and outbound HTTPS. The clock client was checked while running. A further restart to test its startup was not performed.
+
+This was a **custom pair**. The public v0.6.0 card has carrier ID `13c9aa8ba83d14fd`. Its full boot pair and subsequent development builds still need physical testing.
 
 The [successful build](https://github.com/ELGLabs/OmegaPI/actions/runs/52081278787) used the exact signed tag commit. The separate tag job hit the original five-minute disk-test deadline. The [release job](https://github.com/ELGLabs/OmegaPI/actions/runs/52097577129) verified the build and all 14 uploads. GitHub denied the final publish operation to the workflow token. A maintainer session completed publication of the verified draft. A second download confirmed both card checksums, matching U-Boot and kernel revisions and the same DTB as the RAM trial. [Subsequent CI](https://github.com/ELGLabs/OmegaPI/actions/runs/52090463101) passed with separate guest command deadlines and the additional DTB and AVR checks.
 

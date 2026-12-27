@@ -99,6 +99,8 @@ On Arduino Dock 2, GPIO19 is reserved for reset. For other carriers, see [the Do
 
 ## Update a Persistent card
 
+**Testing a development build on a stock v0.6.0 card?** Use the console archive and checksums inside the **OmegaPI-boot-kit** artifact of the same successful GitHub Actions run. The newer installer recognizes v0.6.0 and skips a repeated install of the exact same payload. The public v0.6.0 download below is for older cards. Do not replace a custom card or its U-Boot to test a web update.
+
 The v0.6.0 update supports stock v0.3.0, v0.4.1, v0.4.2 and v0.5.0 Persistent cards with 32 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. Choose **GPIO Tool → Connected Dock** after signing in. Arduino Dock 2 is the default. [Additional pin mux groups](docks.md#change-a-group-of-pins) require the full v0.6.0 kernel. The app shows only functions the running kernel exposes. New base services such as mDNS, MQTT, chrony, cron and the USB data monitor come with the full image.
 
 Save open work first. Updating closes web sessions, including Terminal. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. It backs up changed files under `/var/backups/omegapi/` and restores them if the new console fails to start.
@@ -121,3 +123,7 @@ Save open work first. Updating closes web sessions, including Terminal. The inst
    ```
 
 3. Wait for `OMEGAPI-CONSOLE-INSTALLED`. Run `omega-web status` and [sign in](#sign-in). No reboot is required. If the AP is off, the console will start the next time the Omega starts its AP.
+
+### Development build checks
+
+Open Wi-Fi to see the active channel, gateway and any subnet collision. If multiple routers have the same name, choose a specific BSSID in the router form. Leave the field empty to allow roaming. Under Settings, check the clock before choosing **Sync now**. The GPS app shows speed and course if the attached receiver provides them. These additions are on the development branch.

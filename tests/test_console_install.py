@@ -132,6 +132,21 @@ class ConsoleUpdateTests(unittest.TestCase):
         run.assert_not_called()
         output.assert_any_call("OMEGAPI-CONSOLE-INSTALLED", flush=True)
 
+    def test_same_unreleased_payload_is_idempotent(self):
+        for rel in (self.web, installer.HW):
+            installer.replace(self.bundle / "files" / rel, self.target / rel)
+        changes, known = self.plan()
+        self.assertEqual(changes, [])
+        self.assertEqual(set(known), set(self.old))
+        (self.target / self.web).write_text("local changes")
+        with self.assertRaisesRegex(RuntimeError, "modified"):
+            self.plan()
+        installer.replace(self.bundle / "files" / self.web, self.target / self.web)
+        (self.target / self.link).unlink()
+        (self.target / self.link).symlink_to("other")
+        with self.assertRaisesRegex(RuntimeError, "modified"):
+            self.plan()
+
     def test_released_dock_manifest_includes_all_base_modules(self):
         entries = {}
         for row in (source.parent / "console-0.6.0.sha256").read_text().splitlines():
