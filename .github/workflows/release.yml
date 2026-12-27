@@ -4,12 +4,21 @@ on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Publish this signed tag from a verified main build. Leave both fields blank for the original card test.'
+        type: string
+        required: false
+      build_run_id:
+        description: 'Successful Build U-Boot and Debian 12 run ID for that exact commit'
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: releases-${{ github.ref }}
+  group: releases-${{ inputs.release_tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -18,13 +27,41 @@ jobs:
     if: github.event_name == 'push' && github.ref != 'refs/tags/v0.1.0'
     uses: ./.github/workflows/rootfs.yml
 
+  verified:
+    name: Verify existing build and signed release tag
+    if: |
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      (inputs.release_tag != '' || inputs.build_run_id != '')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.provenance.outputs.tag }}
+      commit: ${{ steps.provenance.outputs.commit }}
+      run_id: ${{ steps.provenance.outputs.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test the build and signature checks
+        run: python3 -B .github/release/test_verify_build.py
+      - id: provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: python3 .github/release/verify-build.py
+
   # Only v0.1.0 reuses the exact kernel and root installed on the test unit.
-  # Manual runs on main exercise the same path without publishing anything.
+  # Manual runs with blank inputs exercise the same path without publishing anything.
   paired:
     if: |
       github.repository == 'ELGLabs/OmegaPI' &&
       (github.ref == 'refs/tags/v0.1.0' ||
-       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+        inputs.release_tag == '' && inputs.build_run_id == ''))
     name: Build and test the hardware-paired cards
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -70,37 +107,64 @@ jobs:
   release:
     name: Verify and publish release assets
     if: |
-      always() && !cancelled() && github.event_name == 'push' &&
-      ((needs.fresh.result == 'success' && needs.paired.result == 'skipped') ||
-       (needs.paired.result == 'success' && needs.fresh.result == 'skipped'))
-    needs: [fresh, paired]
+      always() && !cancelled() &&
+      ((github.event_name == 'push' &&
+        ((needs.fresh.result == 'success' && needs.paired.result == 'skipped') ||
+         (needs.paired.result == 'success' && needs.fresh.result == 'skipped'))) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+        needs.verified.result == 'success' && needs.fresh.result == 'skipped' &&
+        needs.paired.result == 'skipped'))
+    needs: [fresh, paired, verified]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
       contents: write
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          ref: ${{ needs.verified.outputs.commit || github.sha }}
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.verified.outputs.run_id || github.run_id }}
+          digest-mismatch: error
           name: OmegaPI-cards
           path: cards
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.verified.outputs.run_id || github.run_id }}
+          digest-mismatch: error
           name: OmegaPI-uboot
           path: uboot
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.fresh.result == 'success'
+        if: needs.fresh.result == 'success' || needs.verified.result == 'success'
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.verified.outputs.run_id || github.run_id }}
+          digest-mismatch: error
           name: OmegaPI-boot-kit
           path: images
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.fresh.result == 'success'
+        if: needs.fresh.result == 'success' || needs.verified.result == 'success'
         with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.verified.outputs.run_id || github.run_id }}
+          digest-mismatch: error
           name: OmegaPI-sources
           path: sources
       - name: Publish only after checking GitHub's SHA-256 digests
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash .github/release/publish.sh
+          PROMOTED_TAG: ${{ needs.verified.outputs.tag }}
+          PROMOTED_COMMIT: ${{ needs.verified.outputs.commit }}
+        run: |
+          if [[ -n "$PROMOTED_TAG" ]]; then
+            # Run the signed tag's original publisher, with its full integrity checks.
+            GITHUB_REF_NAME="$PROMOTED_TAG" GITHUB_REF="refs/tags/$PROMOTED_TAG" \
+              GITHUB_SHA="$PROMOTED_COMMIT" bash .github/release/publish.sh
+          else
+            bash .github/release/publish.sh
+          fi
