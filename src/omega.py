@@ -892,7 +892,7 @@ network={{
 
 
 def ethernet(args):
-    data = omega_network.wired_command(sys.modules[__name__], args.mode)
+    data = omega_network.wired_command(sys.modules[__name__], args.mode, args.remember)
     if args.json:
         print(json.dumps(data))
     else:
@@ -907,7 +907,10 @@ def wifi(args):
         ap_passwd()
         return
     if args.mode == "boot":
-        boot_wifi()
+        try:
+            boot_wifi()
+        finally:
+            omega_network.restore_wired(sys.modules[__name__])
         return
     if args.mode in ("profiles", "restore", "forget"):
         saved_wifi(args)
@@ -1026,6 +1029,7 @@ def parser():
     wired.set_defaults(func=ethernet)
     wired.add_argument("mode", choices=("check", "off", *omega_network.WIRED))
     wired.add_argument("-j", "--json", action="store_true")
+    wired.add_argument("--remember", action="store_true", help="Save on a Persistent card after a successful change")
     radio.add_parser("manage", help="Read a single configuration request from standard input")
     radio.add_parser("scan", help="Scan the local Wi-Fi network list")
     radio.add_parser("reload", help="Apply saved networks and restart Wi-Fi").add_argument("--allow-ap-stop", action="store_true")

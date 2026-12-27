@@ -400,3 +400,70 @@ class Networks(unittest.TestCase):
         with patch.object(onion.subprocess, "call", return_value=0) as call:
             self.assertEqual(onion.main(["-t", "ethernet", "host"]), 0)
             call.assert_called_once_with([onion.OMEGA, "ethernet", "host"])
+
+    def test_ethernet_temporary_persistent_and_failed_selection(self):
+        with (
+            patch.object(
+                omega_network,
+                "nic_info",
+                return_value={"operstate": "UP", "addr_info": []},
+            ),
+            patch.object(omega_network, "start_wired") as start,
+        ):
+            info = omega_network.wired_command(omega, "client", remember=True)
+            self.assertTrue(info["persistent"])
+            self.assertEqual(info["saved"], "client")
+            mode = omega.PROFILES / "ethernet-mode"
+            self.assertEqual(mode.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(
+                omega_network.wired_command(omega, "off")["saved"], "client"
+            )
+            omega_network.restore_wired(omega)
+            start.assert_called_with(omega, "client")
+            start.side_effect = RuntimeError("No carrier")
+            with self.assertRaisesRegex(RuntimeError, "carrier"):
+                omega_network.wired_command(omega, "router", remember=True)
+            self.assertEqual(omega_network.saved_wired(omega), "client")
+            with patch.object(omega_network, "stop_wired") as stop:
+                omega_network.restore_wired(omega)
+                stop.assert_not_called()
+            omega_network.wired_command(omega, "off", remember=True)
+            self.assertFalse(mode.exists())
+            start.side_effect = None
+            omega.ORIGIN.write_text("overlay")
+            data = omega_network.wired_command(omega, "host", remember=True)
+            self.assertEqual(data["saved"], "off")
+            self.assertFalse(data["persistent"])
+            self.assertFalse(mode.exists())
+
+    def test_saved_ethernet_does_not_accept_unknown_modes(self):
+        omega.check_storage(create=True)
+        cfg = omega.PROFILES / "ethernet-mode"
+        cfg.write_text("other")
+        with self.assertRaises(ValueError):
+            omega_network.saved_wired(omega)
+        with patch.object(omega_network, "start_wired") as start:
+            omega_network.restore_wired(omega)
+            start.assert_not_called()
+        cfg.unlink()
+        cfg.symlink_to(omega.ORIGIN)
+        with self.assertRaises(ValueError):
+            omega_network.saved_wired(omega)
+
+    def test_onion_ethernet_remember_and_native_temporary_flag(self):
+        with patch.object(onion.subprocess, "call", return_value=0) as call:
+            self.assertEqual(onion.main(["-j", "ethernet", "host"]), 0)
+            call.assert_called_once_with(
+                [onion.OMEGA, "ethernet", "host", "--remember", "--json"]
+            )
+            self.assertEqual(onion.main(["ethernet", "off"]), 0)
+            call.assert_called_with([onion.OMEGA, "ethernet", "off", "--remember"])
+            self.assertEqual(onion.main(["-t", "ethernet", "off"]), 0)
+            call.assert_called_with([onion.OMEGA, "ethernet", "off"])
+        with (
+            patch.object(omega, "boot_wifi") as boot,
+            patch.object(omega_network, "restore_wired") as restore,
+        ):
+            omega.wifi(omega.arguments("omega", ["wifi", "boot"]))
+            boot.assert_called_once()
+            restore.assert_called_once_with(omega)

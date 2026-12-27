@@ -433,16 +433,71 @@ def start_wired_client(hw, state):
         uplink_ready(hw, "lan0")
 
 
-def wired_command(hw, mode):
+def saved_wired(hw):
+    path = hw.PROFILES / "ethernet-mode"
+    if not path.exists():
+        return "off"
+    hw.check_storage()
+    if path.is_symlink() or not path.is_file() or path.stat().st_size > 16:
+        raise ValueError("Invalid saved Ethernet mode")
+    mode = hw.read(path)
+    if mode not in WIRED:
+        raise ValueError("Invalid saved Ethernet mode")
+    return mode
+
+
+def save_wired(hw, mode):
+    if mode not in (*WIRED, "off"):
+        raise ValueError("Unknown wired mode")
+    hw.check_storage(create=True)
+    path = hw.PROFILES / "ethernet-mode"
+    if mode == "off":
+        path.unlink(missing_ok=True)
+        return
+    with tempfile.NamedTemporaryFile("w", dir=hw.PROFILES, delete=False) as output:
+        temp = Path(output.name)
+        try:
+            output.write(mode + "\n")
+            output.flush()
+            os.fsync(output.fileno())
+            os.replace(temp, path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def restore_wired(hw):
+    """An unplugged cable must never tear down the rescue AP."""
+    try:
+        mode = saved_wired(hw)
+        if mode != "off" and wired_mode(hw) == "off":
+            start_wired(hw, mode)
+    except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as exc:
+        print("Cannot restore Ethernet:", exc, file=sys.stderr)
+
+
+def wired_command(hw, mode, remember=False):
+    persistent = "Debian ext4 persistent root" in hw.read(hw.ORIGIN).splitlines()
+    save = remember and persistent and mode != "check"
+    if save:
+        hw.check_storage(create=True)
     if mode == "off":
         stop_wired(hw)
     elif mode != "check":
         start_wired(hw, mode)
+    if save:
+        try:
+            save_wired(hw, mode)
+        except (OSError, ValueError, RuntimeError):
+            if mode != "off":
+                stop_wired(hw)
+            raise
     data = nic_info(hw)
     return {
         "interface": "lan0",
         "link": data["operstate"],
         "mode": wired_mode(hw),
+        "saved": saved_wired(hw) if persistent else "off",
+        "persistent": persistent,
         "addresses": [a["local"] for a in data["addr_info"]],
     }
 

@@ -205,7 +205,12 @@ def main(argv):
             configure_zone(args.zone)
         result = {"timezone": Path("/etc/timezone").read_text().strip()}
     elif args.topic == "ethernet":
-        return subprocess.call([OMEGA, "ethernet", args.action, *(["--json"] if args.j else [])])
+        command = [OMEGA, "ethernet", args.action]
+        if not args.t and args.action != "check":
+            command.append("--remember")
+        if args.j:
+            command.append("--json")
+        return subprocess.call(command)
     else:
         command = (
             pwm(args.params) if args.topic == "pwm" else [args.topic, *args.params]
