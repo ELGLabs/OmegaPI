@@ -14,6 +14,9 @@ avahi-daemon --check
 grep -ixF "$ssid.local" /run/omegapi/mdns
 ip -br addr show dev ap0 | grep -F '192.168.3.1/24'
 ubus call network.interface.wlan status | grep -F '"address": "192.168.3.1"'
+ubus call network.device status '{"name":"ra0"}' | grep -F '"device": "ap0"'
+ubus call network.interface dump | grep -F '"interface": "wwan"'
+ubus call onion wifi-setup '{"command":"info","params":{"ap":true}}' | grep -F "$ssid"
 uci get 'wireless.@wifi-iface[0].ssid' | grep -Fx "$ssid"
 test "$(ss -H -ltn 'sport = :22' | awk '{print $4}')" = 192.168.3.1:22
 nft list table ip omegapi_ssh | grep -F 'iifname != "ap0" drop'

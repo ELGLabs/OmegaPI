@@ -158,6 +158,25 @@ wifi reload
 | `wireless.sta.disabled` | `0` or `1` for the entire saved station list |
 | `wireless.radio0.disabled` | `1` suppresses both AP and station during restore. Use UART to set it back to `0`, commit and reload. |
 
+### Local Onion calls on the development branch
+
+Run `ubus -v list onion` for the implemented methods. The [original Onion interface](https://github.com/OnionIoT/onion-ubus/tree/3ee5b5af0131b1d97f94c3e169667e4ef5d90ced) uses JSON arguments. These local examples leave pin directions and saved settings unchanged.
+
+```sh
+ubus call system info
+ubus call network.interface dump
+ubus call network.device status '{"name":"ra0"}'
+ubus call onion wifi-scan '{"device":"ra0"}'
+ubus call onion wifi-setup '{"command":"list"}'
+ubus call onion omega-led '{"read_triggers":true}'
+ubus call onion gpio '{"command":"status","params":{"gpio":"2"}}'
+ubus call onion fast-gpio '{"command":"read","params":{"gpio":2}}'
+```
+
+`ra0` refers to the access point (`ap0`), `apcli0` to the router connection (`wlan0`) and `eth0.1` to `lan0`. The scan uses the station interface for both radio names. Signal strength is measured in dBm. `wifi-setup` accepts `list`, `scan`, `info`, `status`, `add`, `edit`, `priority`, `remove`, `enable` and `disable`. Pass a single JSON object over standard input with `ubus call onion wifi-setup -` when the request contains a passphrase. Changes are saved for the next `wifi reload`. Reload from UART because it interrupts network connections.
+
+On a free GPIO, `set-direction` accepts `input` or `output` in `params.value`. Output starts at logical zero. `set` requires output mode. Use `release` when finished. The Dock profile still applies. `rgb-led` accepts `set` with a six-digit `params.colour` on an Expansion Dock. `omega-led` accepts `set_trigger`. An explicit `ubus call onion i2c-scan` probes the bus. Check attached devices before probing. No method runs arbitrary scripts or installs firmware.
+
 ## Console installation commands
 
 The [older Console guide](https://docs.onion.io/omega2-docs/console-series-installing-the-console.html) uses this sequence. The Debian image already contains the application, so these commands work offline. On a Persistent card, run them to verify the bundled assets and start the console on an active access point.

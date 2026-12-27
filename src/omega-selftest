@@ -32,6 +32,9 @@ omega-softpwm --help >/dev/null
 uci get 'system.@led[0].sysfs' | grep -Fxq amber:system
 ubus list | grep -Fxq network.interface.wlan
 ubus call system board | grep -Fq 'Debian'
+ubus call system info | python3 -c 'import json,sys; info=json.load(sys.stdin); assert info["uptime"] >= 0 and info["memory"]["total"] > 0 and len(info["load"])==3'
+ubus call onion status | grep -Fq '"status": "good"'
+ubus -v list onion | grep -Fq 'wifi-scan'
 omega arduino --help >/dev/null
 arduino-dock --help >/dev/null
 omega2-ctrl gpiomux --help >/dev/null

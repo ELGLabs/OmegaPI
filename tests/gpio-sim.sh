@@ -50,6 +50,11 @@ fast-gpio set 0 1
 test "$(omega gpio get 0)" = 1
 gpioctl dirin 0
 test "$(omega gpio direction 0)" = input
+ubus call onion gpio '{"command":"get-direction","params":{"gpio":"0"}}' | grep -F '"direction": "input"'
+ubus call onion gpio '{"command":"set-direction","params":{"gpio":0,"value":"output"}}' | grep -F '"direction": "output"'
+ubus call onion gpio '{"command":"set","params":{"gpio":0,"value":1}}' | grep -F '"value": "1"'
+ubus call onion fast-gpio '{"command":"read","params":{"gpio":0}}' | grep -F '"val": "1"'
+if ubus call onion gpio '{"command":"set-direction","params":{"gpio":"19","value":"output"}}' 2>/dev/null; then exit 32; fi
 omega gpio release 0
 test ! -d /sys/class/gpio/gpio0
 fast-gpio pwm 14 5 50

@@ -3,6 +3,7 @@
 """A narrow bridge from documented Omega2 commands to native Debian services."""
 
 import argparse
+import base64
 import contextlib
 import fcntl
 import ipaddress
@@ -13,6 +14,7 @@ import shlex
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import omega_network
@@ -39,7 +41,364 @@ CHRONY = Path("/etc/chrony/conf.d/omegapi.conf")
 RUNLEVEL = Path("/etc/rc2.d")
 
 
-def query(hw, service, method):
+SERVICES = {
+    "gps": ("info",),
+    "system": ("board", "info"),
+    "network.device": ("status",),
+    "network.interface": ("dump",),
+    **{name: ("status",) for name in INTERFACES},
+    "onion": (
+        "status",
+        "gpio",
+        "fast-gpio",
+        "omega-led",
+        "rgb-led",
+        "i2c-scan",
+        "wifi-scan",
+        "wifi-setup",
+    ),
+}
+
+
+def fields(data, accepted, required=()):
+    if (
+        not isinstance(data, dict)
+        or data.keys() - set(accepted)
+        or set(required) - data.keys()
+    ):
+        raise ValueError("Unexpected or missing arguments")
+
+
+def system_info():
+    memory = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        name, _, value = line.partition(":")
+        if name in (
+            "MemTotal",
+            "MemFree",
+            "MemAvailable",
+            "Buffers",
+            "Cached",
+            "Shmem",
+            "SwapTotal",
+            "SwapFree",
+        ):
+            memory[name] = int(value.split()[0]) * 1024
+    return {
+        "uptime": int(float(Path("/proc/uptime").read_text().split()[0])),
+        "localtime": int(time.time()),
+        "load": [
+            round(float(v) * 65536)
+            for v in Path("/proc/loadavg").read_text().split()[:3]
+        ],
+        "memory": {
+            k: memory[v]
+            for k, v in {
+                "total": "MemTotal",
+                "free": "MemFree",
+                "available": "MemAvailable",
+                "buffered": "Buffers",
+                "cached": "Cached",
+                "shared": "Shmem",
+            }.items()
+            if v in memory
+        },
+        "swap": {"total": memory["SwapTotal"], "free": memory["SwapFree"]},
+    }
+
+
+def network_devices(hw, data):
+    fields(data, ("name",))
+    aliases = {"ra0": "ap0", "apcli0": "wlan0", "eth0.1": "lan0"}
+    devices = ("ap0", "wlan0", "lan0", "eth0", "lo")
+    if "name" in data and data["name"] not in (*devices, *aliases):
+        raise ValueError("Unknown network device")
+    result = {}
+    for device in devices:
+        folder = hw.WLAN.parent / device
+        if not folder.is_dir():
+            continue
+        try:
+            state = hw.read(folder / "operstate")
+            result[device] = {
+                "name": device,
+                "up": bool(int(hw.read(folder / "flags"), 16) & 1),
+                "carrier": state == "up",
+                "present": True,
+                "macaddr": hw.read(folder / "address"),
+                "mtu": int(hw.read(folder / "mtu")),
+                "statistics": {
+                    k: int(hw.read(folder / "statistics" / k))
+                    for k in (
+                        "rx_packets",
+                        "tx_packets",
+                        "rx_bytes",
+                        "tx_bytes",
+                        "rx_errors",
+                        "tx_errors",
+                    )
+                },
+            }
+        except FileNotFoundError:
+            # Virtual access points can disappear while reloading the radio.
+            continue
+    for name, device in aliases.items():
+        if device in result:
+            result[name] = {**result[device], "name": name, "device": device}
+    if "name" in data:
+        return result.get(
+            data["name"], {"present": False, "up": False, "name": data["name"]}
+        )
+    return result
+
+
+def onion_gpio(hw, payload, fast=False):
+    fields(payload, ("command", "params"), ("command", "params"))
+    command = payload["command"]
+    params = payload["params"]
+    fields(params, ("gpio", "value"), ("gpio",))
+    number = str(params["gpio"])
+    if not re.fullmatch("[0-9]{1,2}", number):
+        raise ValueError("Expected an Omega GPIO number")
+    pin = int(number)
+    if fast:
+        if command not in (
+            "read",
+            "set",
+            "get-direction",
+            "set-input",
+            "set-output",
+            "release",
+        ):
+            raise ValueError("Unsupported fast-gpio command")
+        if (command == "set") != ("value" in params) or (
+            command == "set" and str(params["value"]) not in ("0", "1")
+        ):
+            raise ValueError("Only set takes a value, either 0 or 1")
+        args = [command, str(pin)]
+        if command == "set":
+            args.append(str(params["value"]))
+        response = hw.run(
+            "/usr/local/sbin/fast-gpio",
+            "-u",
+            *args,
+            text=True,
+            capture_output=True,
+            timeout=10,
+        )
+        return json.loads(response.stdout)
+    if command not in (
+        "get",
+        "set",
+        "set-direction",
+        "get-direction",
+        "status",
+        "release",
+    ):
+        raise ValueError("Unsupported GPIO command")
+    if (command in ("set", "set-direction")) != ("value" in params):
+        raise ValueError("Only set and set-direction take a value")
+    value = str(params.get("value", ""))
+    if command == "set" and value not in ("0", "1"):
+        raise ValueError("Use GPIO value 0 or 1")
+    if command == "set-direction" and value not in ("in", "input", "out", "output"):
+        raise ValueError("Use input or output")
+
+    def execute(mode, bit=None):
+        return hw.gpio(argparse.Namespace(pin=pin, mode=mode, value=bit), quiet=True)
+
+    out = {"success": True, "pin": str(pin)}
+    with (hw.RUN / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if command == "release":
+            execute("release")
+            return out
+        if command == "set-direction":
+            if value in ("input", "in"):
+                execute("input")
+            else:
+                execute("set", 0)
+        if command == "set":
+            if execute("direction") != "output":
+                raise ValueError("Use set-direction output before set")
+            execute("set", int(value))
+        if command in ("get", "set", "status"):
+            out["value"] = execute("get")
+        if command in ("get-direction", "set-direction", "status"):
+            out["direction"] = execute("direction")
+    return out
+
+
+def onion_wifi(hw, method, data):
+    if method == "wifi-scan":
+        fields(data, ("device",))
+        if data.get("device", "wlan0") not in ("ra0", "apcli0", "wlan0"):
+            raise ValueError("Use ra0, apcli0 or wlan0")
+        request = {"action": "scan"}
+    else:
+        fields(data, ("command", "base64", "params"), ("command",))
+        action = data["command"]
+        if action not in (
+            "list",
+            "scan",
+            "info",
+            "status",
+            "add",
+            "edit",
+            "priority",
+            "remove",
+            "enable",
+            "disable",
+        ):
+            raise ValueError("Use wifisetup for this operation")
+        params = data.get("params", {})
+        fields(
+            params,
+            ("ap", "ssid", "password", "auth", "encr", "move", "channel", "hidden"),
+        )
+        encoded = data.get("base64", False)
+        if type(encoded) is not bool or type(params.get("ap", False)) is not bool:
+            raise ValueError("ap and base64 must be booleans")
+        if any(
+            params.get(k, "psk2") not in ("psk2", "wpa2", "wpa2-psk")
+            for k in ("auth", "encr")
+        ):
+            raise ValueError("Use WPA2 PSK")
+        role = "ap" if params.get("ap") else "station"
+        request = {"action": action, "role": role}
+        allowed = (
+            {"ssid"} if action in ("info", "remove", "enable", "disable") else set()
+        )
+        if action in ("add", "edit"):
+            allowed = (
+                {"ssid", "password", "channel", "hidden"}
+                if role == "ap"
+                else {"ssid", "password"}
+            )
+        if action == "priority":
+            allowed = {"ssid", "move"}
+        if role == "ap" and action in ("remove", "disable", "enable", "priority"):
+            raise ValueError("Use a local serial console to change AP availability")
+        for k, v in params.items():
+            if k in ("auth", "encr", "ap"):
+                continue
+            if k not in allowed:
+                raise ValueError("Unexpected Wi-Fi parameter")
+            if k in ("ssid", "password"):
+                if not isinstance(v, str):
+                    raise ValueError("Expected a string")
+                if encoded:
+                    try:
+                        v = base64.b64decode(v, validate=True).decode()
+                    except ValueError:
+                        raise ValueError("Invalid base64 text") from None
+            request[k] = v
+        if action in ("add", "edit") and not any(
+            k in request for k in ("password", "channel", "hidden")
+        ):
+            raise ValueError("Missing Wi-Fi changes")
+    # The CLI owns the radio lock. Pass secrets only through its input stream.
+    raw = hw.run(
+        "/usr/local/sbin/omega",
+        "wifi",
+        "manage",
+        input=json.dumps(request),
+        text=True,
+        capture_output=True,
+        timeout=40,
+    )
+    response = json.loads(raw.stdout)
+    if method == "wifi-scan":
+        for row in response["results"]:
+            row.update(channel=str(row["channel"]), signalStrength=str(row["signal"]))
+    if request["action"] in ("add", "edit", "priority", "remove", "enable", "disable"):
+        response["pending"] = True
+    return response
+
+
+def onion_call(hw, method, data):
+    if method == "status":
+        fields(data, ())
+        return {"status": "good"}
+    if os.geteuid():
+        raise ValueError("Run hardware commands as root")
+    hw.RUN.mkdir(mode=0o700, exist_ok=True)
+    if method in ("gpio", "fast-gpio"):
+        return onion_gpio(hw, data, fast=method == "fast-gpio")
+    if method in ("wifi-scan", "wifi-setup"):
+        return onion_wifi(hw, method, data)
+    if method == "omega-led":
+        fields(data, ("read_triggers", "set_trigger"))
+        if data.get("read_triggers") is True and "set_trigger" not in data:
+            supported = {t.strip("[]") for t in hw.read(hw.LED / "trigger").split()}
+            return {"triggers": [t for t in TRIGGERS if t in supported]}
+        trigger = data.get("set_trigger")
+        if (
+            "read_triggers" in data
+            or not isinstance(trigger, str)
+            or trigger not in TRIGGERS
+        ):
+            raise ValueError("Choose a supported LED trigger")
+        hw.run(
+            "/usr/local/sbin/omega",
+            "led",
+            TRIGGERS[trigger],
+            capture_output=True,
+            timeout=8,
+        )
+        return {"trigger": trigger}
+    if method == "rgb-led":
+        fields(data, ("command", "params"), ("command", "params"))
+        fields(data["params"], ("colour",), ("colour",))
+        colour = data["params"]["colour"]
+        if (
+            data["command"] != "set"
+            or not isinstance(colour, str)
+            or not re.fullmatch(r"(?:0[xX]|#)?[0-9a-fA-F]{6}", colour)
+        ):
+            raise ValueError("Expected set and an RGB colour")
+        hw.run("/usr/local/sbin/expled", colour, capture_output=True, timeout=20)
+        return {"colour": colour}
+    if method == "i2c-scan":
+        fields(data, ())
+        with (hw.RUN / "lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if hw.mux_mode("i2c") != "i2c":
+                raise ValueError("Select I2C mode before scanning")
+            table = hw.run(
+                "i2cdetect", "-y", "0", text=True, capture_output=True, timeout=12
+            ).stdout
+        devices = []
+        for row in table.splitlines():
+            if re.match(r"^[0-7]0:", row):
+                devices.extend(
+                    "0x" + addr
+                    for addr in row[3:].split()
+                    if re.fullmatch("[0-7][0-9a-f]", addr)
+                )
+        return {"devices": devices}
+    raise ValueError("Unsupported Onion method")
+
+
+def query(hw, service, method, data=None):
+    if method not in SERVICES.get(service, ()):
+        raise ValueError("Use ubus -v list for supported calls")
+    if data is None:
+        data = {}
+    if service == "onion":
+        return onion_call(hw, method, data)
+    if service == "network.device":
+        return network_devices(hw, data)
+    fields(data, ())
+    if service == "network.interface":
+        return {
+            "interface": [
+                {"interface": k.rsplit(".", 1)[-1], **query(hw, k, "status")}
+                for k in INTERFACES
+            ]
+        }
+    if service == "system" and method == "info":
+        return system_info()
     if service == "gps" and method == "info":
         return json.loads(
             hw.run(
@@ -96,20 +455,34 @@ def query(hw, service, method):
 
 
 def ubus(hw, argv):
-    services = ["gps", "system", *INTERFACES]
+    verbose = argv[:1] == ["-v"]
+    if verbose:
+        argv = argv[1:]
     if argv[:1] == ["list"] and len(argv) <= 2:
-        for service in services:
+        for service, methods in SERVICES.items():
             if len(argv) == 1 or argv[1] == service:
                 print(service)
+                if verbose:
+                    for method in methods:
+                        print("  " + method)
         return
-    if (
-        len(argv) in (3, 4)
-        and argv[0] == "call"
-        and (len(argv) == 3 or argv[3] == "{}")
-    ):
-        print(json.dumps(query(hw, argv[1], argv[2]), indent=2))
+    if not verbose and len(argv) in (3, 4) and argv[0] == "call":
+        raw = argv[3] if len(argv) == 4 else "{}"
+        if raw == "-":
+            raw = sys.stdin.read(4097)
+        if len(raw) > 4096:
+            raise ValueError("Expected up to 4096 characters of JSON")
+        try:
+            data = json.loads(raw)
+        except (json.JSONDecodeError, RecursionError):
+            raise ValueError("Invalid JSON object") from None
+        if not isinstance(data, dict):
+            raise ValueError("Expected a JSON object")
+        print(json.dumps(query(hw, argv[1], argv[2], data), indent=2))
         return
-    raise ValueError("Usage: ubus list | ubus call SERVICE METHOD")
+    raise ValueError(
+        "Usage: ubus [-v] list [SERVICE] | ubus call SERVICE METHOD [JSON|-]"
+    )
 
 
 def canonical(key):
