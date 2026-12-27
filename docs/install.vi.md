@@ -2,6 +2,17 @@
 
 **Bo đã chạy Debian ổn định?** Giữ thẻ đang dùng và [cập nhật riêng giao diện](console.md#update-a-persistent-card). Chỉ làm các bước dưới nếu bạn muốn cài lên thẻ dự phòng.
 
+## Nếu bo đã có Debian
+
+Muốn cập nhật riêng web và các lệnh trên bo đang lưu dữ liệu vào thẻ, hãy giữ nguyên thẻ và U-Boot. Chuẩn bị ít nhất 48 MiB trống trên bo.
+
+1. [Tải bộ công cụ](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip) và giải nén. Đặt hai tệp `OmegaPI-console.tar.xz` và `SHA256SUMS` cùng bản dựng đáng tin cậy vào cạnh **Update OmegaPI.command**. Bản công khai v0.6.0 dành cho thẻ cũ hơn. Để thử bản đang phát triển trên thẻ v0.6.0, dùng hai tệp trong cùng gói **OmegaPI-boot-kit** của lần build thành công.
+2. Kết nối Wi-Fi Omega trên Mac. Nếu đây là lần đầu dùng SSH, hãy [đăng nhập](#đăng-nhập-lần-đầu) và đối chiếu dấu vân tay khóa qua UART trước. Công cụ sẽ dừng nếu máy chưa nhận biết khóa của bo hoặc khóa đã thay đổi.
+3. Mở **Update OmegaPI.command** rồi chọn **1** để kiểm tra. Khi SSH hỏi, nhập mật khẩu hiện tại của bo. Chờ `OMEGAPI-CONSOLE-CHECK-OK`.
+4. Lưu công việc trên web. Mở lại công cụ, chọn **2** và gõ `UPDATE`. Giữ nguồn đến khi thấy `OMEGAPI-CONSOLE-INSTALLED`. Đăng nhập lại web. Không cần khởi động lại bo.
+
+Giữ lại đúng bộ tệp đã cài. Nếu cần quay lại sau khi thử bản phát triển, mở công cụ, chọn **3** và gõ `RESTORE`. Bản cài cũ chưa có tính năng này. [Xem cách dùng khi đã đổi địa chỉ Wi-Fi](console.md#use-the-mac-updater).
+
 ## Chuẩn bị thẻ
 
 1. Kiểm tra tên trên nắp kim loại. Bản v0.6.0 cần **Omega2+ hoặc Omega2S+**, RAM 128 MiB và flash 32 MiB. Nếu thiếu dấu cộng, hãy dừng ở đây. Omega2S+ cần bo đế nối sẵn khe microSD và ăng-ten 2,4 GHz.

@@ -140,6 +140,15 @@ python3 -IB OmegaPI-console/install.py --rollback
 
 Each rollback uses the bundle you most recently installed. It checks the current files, command links and saved copies before stopping the web service. A mismatch stops the operation. Debian dependencies, documents, accounts and configuration remain in place. Older installers did not create a rollback record. Do not run the installer inside the web Terminal, which closes when the service restarts.
 
+### Use the Mac updater
+
+1. [Download the helper](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip) and extract it. Place `OmegaPI-console.tar.xz` and `SHA256SUMS` from the **same trusted build** beside **Update OmegaPI.command**. Use Python 3.9 or newer. The helper needs 48 MiB free on the card.
+2. Join the Omega Wi-Fi. First connect with [SSH](install.md#first-boot) and compare the host key through UART. Close SSH. The updater refuses unknown or changed host keys.
+3. Open **Update OmegaPI.command**. Choose **1** to check the card. Enter the board password only in OpenSSH. The check stages the verified archive temporarily and leaves the installed files and services alone.
+4. Save open files, launch the helper again and choose **2**. Type `UPDATE` to continue. Wait for the success message, then sign back in. Keep the archive, checksum file and helper together. Choose **3** and type `RESTORE` to undo a development update that created a rollback record.
+
+If you changed the access point address, run `python3 -IB scripts/console_update.py --folder . --address 192.168.9.1` from the helper folder, substituting your current address. On Linux or macOS, add `--check` to validate only the files on your computer. A checksum detects damaged downloads. Check the source of the build before running any installer.
+
 ### Development build checks
 
 Open Wi-Fi to see the active channel, gateway and any subnet collision. If multiple routers have the same name, choose a specific BSSID in the router form. Leave the field empty to allow roaming. Under Settings, check the clock before choosing **Sync now**. The GPS app shows speed and course if the attached receiver provides them. These additions are on the development branch.

@@ -11,6 +11,7 @@ You need an **Omega2+ or Omega2S+** (128 MiB RAM, 32 MiB flash), a spare microSD
 | Try Debian with just a Mac and UART | [Prepare the card](#prepare-the-card) → [Start Debian](#try-debian-over-uart) → [Log in](#first-boot) |
 | Start Debian automatically | Try Debian first, then [install U-Boot over Ethernet](#install-u-boot-with-web-recovery). |
 | Update the console on v0.3.0, v0.4.1, v0.4.2 or v0.5.0 Persistent | [Update the existing board](console.md#update-a-persistent-card) without rewriting the card or bootloader. |
+| Try new console features on a v0.6.0 Persistent card | Use the [Mac updater](console.md#use-the-mac-updater) with a verified development bundle. Keep the existing card and bootloader. |
 | Replace a card after installing U-Boot | [Prepare a card](#prepare-the-card) from the **same release** → [Log in](#first-boot) |
 
 > [!IMPORTANT]
