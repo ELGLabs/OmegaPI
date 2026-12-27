@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+# SysV init supervises the monitor. Mount in the normal mount namespace,
+# outside the short-lived udev worker that handles the original block event.
+set -eu
+PATH=/usr/local/sbin:/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+action=
+device=
+started=no
+stdbuf -oL udevadm monitor --udev --subsystem-match=block/partition --property |
+while IFS= read -r line; do
+    if [ "$started" = no ]; then
+        started=yes
+        omega-usb scan || :
+    fi
+    case "$line" in
+        ACTION=*) action=${line#ACTION=} ;;
+        DEVNAME=/dev/sd*) device=${line#DEVNAME=/dev/} ;;
+        '')
+            if [ "$action" = add ] && [ -n "$device" ]; then
+                omega-usb scan "$device" || :
+            fi
+            action=
+            device=
+            ;;
+    esac
+done

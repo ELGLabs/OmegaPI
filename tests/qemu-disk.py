@@ -9,6 +9,7 @@ import select
 import shutil
 import subprocess
 import sys
+import struct
 import tempfile
 import time
 import uuid
@@ -48,7 +49,28 @@ def carrier(temp, selector):
     return target
 
 
-def boot(card, writable, attempt, key, *, whole_card=False):
+def usb_drive(temp):
+    """A small disposable partition, independent of the IDE carrier and root."""
+    source = temp / "usb"
+    source.mkdir()
+    (source / "note.txt").write_text("OmegaPI USB data\n")
+    part = temp / "usb.ext4"
+    with part.open("xb") as file:
+        file.truncate(24 << 20)
+    subprocess.run(["mkfs.ext4", "-q", "-F", "-m0", "-d", source, part], check=True)
+    drive = temp / "usb.img"
+    mbr = bytearray(512)
+    mbr[450] = 0x83
+    struct.pack_into("<II", mbr, 454, 2048, part.stat().st_size // 512)
+    mbr[510:] = b"\x55\xaa"
+    with drive.open("xb") as disk, part.open("rb") as fs:
+        disk.write(mbr)
+        disk.seek(2048 * 512)
+        shutil.copyfileobj(fs, disk)
+    return drive
+
+
+def boot(card, writable, attempt, key, *, whole_card=False, usb=None):
     cmd = [
         "qemu-system-mipsel",
         "-M",
@@ -80,6 +102,12 @@ def boot(card, writable, attempt, key, *, whole_card=False):
         cmd += [
             "-drive", f"file={card},format=raw,if=ide,index=0,snapshot=on",
             "-drive", f"file={writable},format=raw,if=ide,index=1",
+        ]
+    if usb:
+        cmd += [
+            "-device", "usb-ehci,id=usb",
+            "-drive", f"file={usb},format=raw,if=none,id=stick",
+            "-device", "usb-storage,bus=usb.0,drive=stick",
         ]
     with subprocess.Popen(
         cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT
@@ -168,6 +196,20 @@ def boot(card, writable, attempt, key, *, whole_card=False):
                     expect(b"Carrier /dev/sda1 ext4 ro,noload")
                 expect(b"Debian ext4 persistent root")
                 sign_in()
+                if usb:
+                    check(
+                        b"for i in $(seq 1 30); do test -f /mnt/sdc1/note.txt && break; sleep 1; done; "
+                        b"grep -qx 'OmegaPI USB data' /mnt/sdc1/note.txt && "
+                        b"omega-usb list | grep -F 'sdc1 /mnt/sdc1 (ro)'"
+                    )
+                    check(b"! touch /mnt/sdc1/no-write && ! omega-usb mount sda1 --write")
+                    check(b"omega-usb unmount sdc1 && test ! -e /mnt/sdc1")
+                    if attempt == "repeat":
+                        check(
+                            b"omega-usb mount sdc1 --write && echo usb-ok >/mnt/sdc1/check && "
+                            b"omega-usb unmount sdc1 && omega-usb scan && "
+                            b"grep -qx usb-ok /mnt/sdc1/check && omega-usb unmount sdc1"
+                        )
                 if attempt == "sd-initial":
                     check(b"echo persisted >/root/card-check && sync")
                 elif attempt == "sd-repeat":
@@ -190,6 +232,12 @@ def boot(card, writable, attempt, key, *, whole_card=False):
                     check(
                         b"test $(stat -c %a /etc/omegapi/ap.json) = 600 && ! grep -Fqf /run/radio.key /etc/omegapi/ap.json"
                     )
+                    check(
+                        b"ip link add lan0 type veth peer name wire && "
+                        b"onion -t ethernet host && test ! -f /etc/omegapi/ethernet-mode && "
+                        b"onion -t ethernet off && onion ethernet host && "
+                        b"grep -qx host /etc/omegapi/ethernet-mode && onion -t ethernet off"
+                    )
                     check(b"omega wifi ap-stop && sync")
                 else:
                     check(
@@ -206,7 +254,10 @@ def boot(card, writable, attempt, key, *, whole_card=False):
                         b"omega wifi forget all && test ! -e /etc/omegapi/ap.json && omega wifi disconnect"
                     )
                     check(
-                        b"omega wifi boot && test ! -e /sys/class/net/ap0 && "
+                        b"ip link add lan0 type veth peer name wire && omega wifi boot && "
+                        b"ip -4 addr show dev lan0 | grep -F 192.168.100.1/24 && "
+                        b"onion ethernet off && test ! -e /etc/omegapi/ethernet-mode && "
+                        b"test ! -e /sys/class/net/ap0 && "
                         b"test ! -e /run/omegapi/hostapd.conf && test ! -e /run/omegapi/sshd.pid"
                     )
                     print("Saved WPA2 AP restored on boot and removed on request")
@@ -252,8 +303,13 @@ def main():
         if digest(data) != before:
             raise RuntimeError("Unselected data disk changed")
         card = carrier(temp, (DIR / (NAME + ".root")).read_text())
-        for attempt in ("initial", "repeat"):
-            boot(card, data, attempt, key)
+        usb = usb_drive(temp)
+        initial_digest = digest(usb)
+        boot(card, data, "initial", key, usb=usb)
+        if digest(usb) != initial_digest:
+            raise RuntimeError("Read-only attach modified USB data")
+        boot(card, data, "repeat", key, usb=usb)
+        print("USB read-only mount, explicit write and saved Ethernet mode verified")
         subprocess.run(["e2fsck", "-fn", data], check=True)
         print("Persistent root, password setup and two boots verified")
 

@@ -34,6 +34,10 @@ find usr/share/doc -name 'changelog*.gz' -delete
 sed -i -E '/^[1-6]:/s/^/#/' etc/inittab
 echo 'T0:2345:respawn:/sbin/agetty -L --noclear --skip-login --login-program /usr/local/sbin/omega-console 115200 ttyS0 vt100' >> etc/inittab
 install -m755 /work/src/console usr/local/sbin/omega-console
+install -m755 /work/src/omega_usb.py usr/local/sbin/omega-usb
+install -m755 /work/src/omega-usb-watch usr/local/sbin/
+mkdir -p mnt
+echo 'OU:2345:respawn:/usr/local/sbin/omega-usb-watch >/run/omega-usb.log 2>&1' >>etc/inittab
 install -m755 /work/src/rc.local etc/rc.local
 install -m755 /work/src/omega-first-boot /work/src/omega-mdns usr/local/sbin/
 install -m644 /work/src/avahi-daemon.conf etc/avahi/avahi-daemon.conf
