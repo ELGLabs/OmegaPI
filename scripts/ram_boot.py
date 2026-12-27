@@ -152,6 +152,18 @@ def watch(link, log, trace, data, seconds=600):
     emit("Waiting for the physical boot menu. Do not type in this terminal.")
     end = time.monotonic() + seconds
     recent = b""
+    memory = None
+
+    def check_memory():
+        if memory is not None and memory != 128:
+            raise RuntimeError(
+                f"Detected {memory} MiB. This image requires 128 MiB RAM."
+            )
+        if memory is None and getattr(link, "require_memory", False):
+            raise RuntimeError(
+                "No 128 MiB DRAM line. Check the board model and listen before power-on."
+            )
+
     while time.monotonic() < end:
         try:
             line = link.read_to(rb"\n|(?:Omega2|MT7628) # ", 2)
@@ -162,7 +174,12 @@ def watch(link, log, trace, data, seconds=600):
                 continue
         recent = (recent + line)[-6000:]
         save_console(trace, line)
+        size = re.search(rb"(?im)^[ \t]*DRAM:[ \t]*(\d{1,5})[ \t]*Mi?B[ \t]*\r?$", line)
+        if size:
+            memory = int(size[1])
         if b"System halted" in line or b"Power down" in line or b"Power down." in line:
+            memory = None
+            recent = b""
             log("STOCK-HALTED")
             link.raw(UBOOT_RATE)
             emit(
@@ -172,6 +189,7 @@ def watch(link, log, trace, data, seconds=600):
             emit("Release SW_RST now.")
             log("U-Boot is starting")
         if re.search(MENU, recent) and b"Please select option" in recent:
+            check_memory()
             link.send(b"1")
             emit("Release SW_RST. Bootloader menu option 1 selected.")
             prompt = link.read_to(UBOOT, 12)
@@ -180,6 +198,7 @@ def watch(link, log, trace, data, seconds=600):
                 raise RuntimeError("Missing CLI confirmation")
             return ram(link, log, trace, data)
         if re.search(UBOOT, recent) and b"U-Boot 1." in recent:
+            check_memory()
             return ram(link, log, trace, data)
         if (
             b"Linux version 4.14." in line

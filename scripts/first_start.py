@@ -326,6 +326,7 @@ def start(port, work, kernel, vi):
         link.workspace = work
         link.prefer_sd = True
         link.require_card = True
+        link.require_memory = True
         ram_boot.watch(link, progress, sink, kernel)
     print(
         tr(

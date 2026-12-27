@@ -61,6 +61,32 @@ class BootTests(unittest.TestCase):
             boot.watch(s, lambda x: None, io.StringIO(), b"")
         self.assertFalse(s.sent)
 
+    def test_stop_before_selecting_boot_on_small_or_unknown_memory(self):
+        menu = b"Please select option:\r\n   [ 1 ]: Start command line mode.\r\n"
+        for banner in (
+            b"DRAM:  64 MB\r\n",
+            b"DRAM:  256 MiB\n",
+            b"DRAM:  *** failed ***\n",
+            b"DRAM:  128 MB\nSystem halted\r\n",
+            b"",
+        ):
+            s = Serial(banner + menu)
+            s.require_memory = True
+            with (
+                self.subTest(banner=banner),
+                self.assertRaisesRegex(RuntimeError, "128 MiB"),
+            ):
+                boot.watch(s, lambda _: None, io.StringIO(), b"")
+            self.assertFalse(s.sent)
+
+    @patch.object(boot, "ram")
+    def test_128_mib_bootloader_size_allows_trial(self, ram):
+        for header in (b"DRAM:  128 MB\r\n", b"DRAM: 128 MiB\n"):
+            s = Serial(header + b"U-Boot 1.1.3\r\nOmega2 # ")
+            s.require_memory = True
+            boot.watch(s, lambda _: None, io.StringIO(), b"")
+        self.assertEqual(ram.call_count, 2)
+
     @patch.object(boot, "send_kermit", return_value=0)
     def test_board_transcript(self, _):
         s = Serial(

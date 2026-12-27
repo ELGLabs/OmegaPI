@@ -71,7 +71,8 @@ This helper is on the development branch. It starts the **public v0.6.0 card** o
 2. [Download the helper and source folder](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip). Extract the ZIP and open `OmegaPI-main`. You need [Python 3.9 or newer](https://www.python.org/downloads/macos/).
 3. Open **Start OmegaPI.command**. It checks the two original ZIP files in Downloads and downloads missing files from GitHub (about 175 MiB). Leave them zipped. If a file fails verification, move that file aside and try again. If macOS blocks the launcher, use the manual instructions below.
 4. Check the serial port and press Enter. Wait for **Listening**. Hold SW_RST while powering on and release it after 2–3 seconds. Do not touch Reset if OpenWrt is running. The helper tries to read the kernel from the card, then uses UART if needed. A serial transfer can take about ten minutes.
-5. When it reports the root type and releases the port, [connect to the Omega Wi-Fi](#connect-over-wi-fi). If you expected Persistent and it says RAM, check the card before storing any files.
+5. The helper waits for a 128 MB DRAM line before sending any boot command. If that line is missing, check your model and start listening before powering on. A 64 MB module needs a different image.
+6. When it reports the root type and releases the port, [connect to the Omega Wi-Fi](#connect-over-wi-fi). If you expected Persistent and it says RAM, check the card before storing any files.
 
 To check already downloaded ZIPs without a board, run `python3 -IB scripts/first_start.py --check` from the extracted directory. To run with Vietnamese prompts, use `python3 -IB scripts/first_start.py --vi`. Neither mode writes the computer’s drives as raw disks. The serial mode boots into RAM and reads the microSD. The Persistent image writes its normal data on that card.
 

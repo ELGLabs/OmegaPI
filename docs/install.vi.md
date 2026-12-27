@@ -21,7 +21,8 @@
 1. Dùng cổng console USB của Dock hoặc bộ chuyển serial 3,3 V. Khi bo đang tắt, nối TX với RX0, RX với TX0 và GND với GND. Để trống VCC và cấp nguồn riêng cho bo. Đóng Screen và ứng dụng khác đang dùng cổng.
 2. [Tải bộ công cụ](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip) rồi giải nén. Mở thư mục `OmegaPI-main` và chạy **Start OmegaPI.command**. Cần [Python 3.9 trở lên](https://www.python.org/downloads/macos/). Công cụ dùng hai tệp ZIP của bản v0.6.0 trong Downloads và tự tải tệp còn thiếu từ GitHub.
 3. Kiểm tra đúng cổng rồi nhấn Enter. Chờ dòng **Listening** hoặc **Đang nghe**. Giữ SW_RST khi bật nguồn rồi thả sau 2–3 giây. Nếu bo đã vào OpenWrt, không giữ nút Reset vì có thể xóa cài đặt.
-4. Chờ công cụ báo đã chạy Debian và trả cổng UART. Truyền kernel bằng serial có thể mất khoảng 10 phút. Nếu công cụ báo RAM dù bạn chọn bản lưu dữ liệu, kiểm tra lại thẻ trước khi lưu tệp.
+4. Công cụ cần đọc được dòng DRAM 128 MB trước khi gửi lệnh. Nếu thiếu dòng này, kiểm tra model rồi thử lại từ lúc bo đang tắt. Bo 64 MB cần bản khác.
+5. Chờ công cụ báo đã chạy Debian và trả cổng UART. Truyền kernel bằng serial có thể mất khoảng 10 phút. Nếu công cụ báo RAM dù bạn chọn bản lưu dữ liệu, kiểm tra lại thẻ trước khi lưu tệp.
 
 Nếu macOS chặn công cụ, xem [cách chạy thủ công](install.md#manual-serial-console). Công cụ không ghi U-Boot. Để tự khởi động khi bật nguồn, hãy đọc [hướng dẫn Web Recovery](install.md#install-u-boot-with-web-recovery) và kiểm tra cách cứu bo trước khi ghi flash.
 
