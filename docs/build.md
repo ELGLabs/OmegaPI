@@ -37,7 +37,7 @@ For layout and interaction checks, follow the [Chromium test instructions](https
 
 The board and Malta tests use the [OmegaPI branch of ELGLabs/linux](https://github.com/ELGLabs/linux/tree/OmegaPI), forked from [Linux v7.4](https://github.com/torvalds/linux/tree/v7.4). The build fetches the exact commit in [scripts/linux.commit](../scripts/linux.commit). Updating the branch or upstream Linux has no effect on an existing pin.
 
-The host caches Git objects under `build/linux.git` and exports the pinned tree with `git archive`. Extraction runs inside Linux to preserve filenames that differ only in case. The board uses `omegapi_defconfig`. QEMU uses `omegapi_malta_defconfig`. The build sets the generated initramfs path and selects uncompressed initramfs data before the final kernel compression. It never applies source patches.
+The host caches Git objects under `build/linux.git` and exports the pinned tree with `git archive`. Extraction runs inside Linux to preserve filenames that differ only in case. The board uses `omegapi_defconfig`. QEMU uses `omegapi_malta_defconfig`. The build sets the generated initramfs path, selects uncompressed initramfs data before the final kernel compression and enables zram in both kernels. It never applies source patches.
 
 To change the kernel, commit and push the change on the kernel fork, update `scripts/linux.commit` to the reviewed 40-character commit ID and run `./scripts/rebuild.sh all`. Check the board and simulator results before releasing. For an upstream version change, also review the versioned filenames, release metadata and compatibility checks. A pinned U-Boot checks the entire kernel image, so keep the existing card and boot kit until you have tested a new pairing.
 

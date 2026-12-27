@@ -15,6 +15,9 @@ echo OMEGAPI-CHECK-BEGIN >/dev/console
     echo OMEGAPI-LOGIN
     echo OMEGAPI-CHECK-END
 } >/dev/console 2>&1
+if ! /usr/local/sbin/omega-memory >/run/omega-memory.log 2>&1; then
+    echo "Compressed swap unavailable. Continuing without it." >/dev/console
+fi
 # Set up login before starting either service. Keep the serial console
 # available even when a saved station is out of range.
 if ! /usr/local/sbin/omega-first-boot; then

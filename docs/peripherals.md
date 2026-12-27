@@ -81,6 +81,12 @@ On the development branch, run `onion doctor` in UART or SSH. It reports persist
 
 Use `onion -j doctor` for JSON. The report omits network names, hostnames, IP and MAC addresses and credentials. A missing service can appear as unknown on an older card.
 
+### Compressed memory on the development image
+
+New full builds provide 32 MiB of logical swap on `/dev/zram0`. The kernel compresses pages in memory as needed. This does not allocate 32 MiB at boot or write swap to the card. Run `swapon --show`, `zramctl` or `onion doctor` to check it. The helper skips an existing swap configuration and continues boot if zram is unavailable.
+
+To opt out on a Persistent card, create `/etc/omegapi/no-zram` and reboot. Remove that marker and reboot to enable the helper again. A console-only update leaves this feature unchanged. The supported board models still require 128 MiB RAM.
+
 ### Onion command compatibility
 
 These entry points cover common [GPIO commands](https://docs.onion.io/omega2-docs/using-gpios.html) and [pin multiplexing](https://docs.onion.io/omega2-docs/pin-multiplexing.html). They call the same Linux interfaces and apply the same pin restrictions as `omega`.

@@ -252,9 +252,13 @@ def doctor(hw, root=Path("/")):
     report["kernel"] = platform.release()
     report["freeMiB"] = shutil.disk_usage(root).free // (1 << 20)
     memory = (root / "proc/meminfo").read_text()
-    for key in ("MemTotal", "MemAvailable"):
+    for key in ("MemTotal", "MemAvailable", "SwapTotal", "SwapFree"):
         match = re.search(r"^" + key + r":\s+(\d+) kB", memory, re.MULTILINE)
         report[key + "MiB"] = int(match[1]) // 1024 if match else None
+    swap = root / "proc/swaps"
+    report["zram"] = swap.is_file() and any(
+        row.split()[:1] == ["/dev/zram0"] for row in swap.read_text().splitlines()
+    )
     if temporary:
         tips.append("This is a RAM session. Copy out important files before power-off.")
     elif not persistent:
@@ -341,7 +345,7 @@ def doctor_text(report):
     dock = omega_docks.NAMES.get(report["dock"], "unknown")
     lines = [
         f"Debian {report['debian']}   Linux {report['kernel']}   Root {report['root']}",
-        f"Free space {mib('freeMiB')}   Available memory {mib('MemAvailableMiB')}",
+        f"Free space {mib('freeMiB')}   Available memory {mib('MemAvailableMiB')}   zram {state('zram')}",
         f"Dock profile {dock}   Pins in GPIO mode {report.get('gpioModePins', 'unknown')}",
         f"AP {state('ap')}   SSH {state('ssh')}   Web {state('web')}",
         f"Router Wi-Fi {state('station')}   Sharing {state('sharing')}   Clock sync {state('clockSynced')}",

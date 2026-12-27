@@ -2,12 +2,12 @@
 set -euo pipefail
 export ARCH=mips CROSS_COMPILE=mipsel-linux-gnu-
 cd /linux
-# The fork owns the board DTS, drivers and configuration. Only the
-# path to this build's generated Debian initramfs is supplied here.
+# The fork owns the board DTS, drivers and base configuration. This build
+# supplies the Debian initramfs and compressed swap for the root filesystem.
 make omegapi_defconfig
-scripts/config --set-str INITRAMFS_SOURCE "$PWD/early.list" -e INITRAMFS_COMPRESSION_NONE
+scripts/config --set-str INITRAMFS_SOURCE "$PWD/early.list" -e INITRAMFS_COMPRESSION_NONE -e ZRAM
 make olddefconfig
-for sym in CPU_LITTLE_ENDIAN MIPS_FP_SUPPORT DTB_OMEGAPI BLK_DEV_INITRD MMC_MTK \
+for sym in CPU_LITTLE_ENDIAN MIPS_FP_SUPPORT DTB_OMEGAPI BLK_DEV_INITRD MMC_MTK SWAP ZRAM ZSMALLOC \
     REGULATOR_FIXED_VOLTAGE PINCTRL_SINGLE PINCTRL_OMEGA2 NVMEM_OMEGA2_FACTORY SERIAL_8250_CONSOLE MMC_BLOCK EXT4_FS \
     GPIO_MT7621 GPIO_CDEV GPIO_CDEV_V1 GPIO_SYSFS_LEGACY NVMEM I2C_MT7621 I2C_CHARDEV \
     SPI_MT7621 SPI_SPIDEV NET_MEDIATEK_SOC NET_DSA_MT7628 MT7603E PWM_MEDIATEK \

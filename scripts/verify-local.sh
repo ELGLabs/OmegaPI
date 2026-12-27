@@ -5,6 +5,8 @@ python3 scripts/check-artifacts.py
 python3 -m unittest discover -s tests 2>&1 | sed '/\[OmegaPI\]/d; /^\r*$/d'
 for item in scripts/*.sh; do bash -n "$item"; done
 sh -n tests/radio-sim.sh
+sh -n tests/gpio-sim.sh
+sh -n src/omega-memory
 # A compiler container may own __pycache__. Syntax checks never need to write it.
 python3 -B - <<'PYTHON'
 from pathlib import Path

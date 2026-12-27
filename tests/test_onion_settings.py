@@ -96,6 +96,7 @@ class SettingsTests(unittest.TestCase):
             report = onion.doctor(hw, root)
             self.assertEqual(report["root"], "persistent")
             self.assertEqual(report["MemAvailableMiB"], 28)
+            self.assertFalse(report["zram"])
             self.assertEqual(report["dock"], "arduino-2")
             self.assertTrue(report["web"] and report["ap"] and report["ssh"])
             text = onion.doctor_text(report)
@@ -111,10 +112,14 @@ class SettingsTests(unittest.TestCase):
                 "Carrier UART tmpfs, squashfs /dev/loop0 lower, tmpfs upper\n"
             )
             network.side_effect = OSError("test")
+            (root / "proc/swaps").write_text(
+                "Filename Type Size Used Priority\n/dev/zram0 partition 32764 20 100\n"
+            )
             (root / "etc/dock").write_text("unknown")
             web.side_effect = FileNotFoundError()
             report = onion.doctor(hw, root)
             self.assertEqual(report["root"], "ram")
+            self.assertTrue(report["zram"])
             self.assertIsNone(report["ap"])
             self.assertIsNone(report["dock"])
             self.assertIsNone(report["web"])

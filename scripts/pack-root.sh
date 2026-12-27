@@ -39,7 +39,8 @@ install -m755 /work/src/omega-usb-watch usr/local/sbin/
 mkdir -p mnt
 echo 'OU:2345:respawn:/usr/local/sbin/omega-usb-watch >/run/omega-usb.log 2>&1' >>etc/inittab
 install -m755 /work/src/rc.local etc/rc.local
-install -m755 /work/src/omega-first-boot /work/src/omega-mdns usr/local/sbin/
+install -m755 /work/src/omega-first-boot /work/src/omega-memory /work/src/omega-mdns usr/local/sbin/
+test -x usr/sbin/mkswap && test -x usr/sbin/swapon
 install -m644 /work/src/avahi-daemon.conf etc/avahi/avahi-daemon.conf
 install -m644 /work/src/omegapi.service etc/avahi/services/omegapi.service
 # The factory RTC may be missing. Keep the stock Debian time pool and

@@ -3,6 +3,11 @@
 # Guest-only. Never drive a physical GPIO bank as part of this test.
 set -eu
 test "$(uname -r)" = 7.4.0-malta-test
+grep -q '^/dev/zram0[[:space:]]' /proc/swaps
+test "$(cat /sys/block/zram0/disksize)" = 33554432
+omega-memory
+test "$(wc -l </proc/swaps)" -eq 2
+echo ZRAM-PASS
 mkdir -p /sys/kernel/config
 test -d /sys/kernel/config/gpio-sim || mount -t configfs configfs /sys/kernel/config
 root=/sys/kernel/config/gpio-sim/gpio-device
