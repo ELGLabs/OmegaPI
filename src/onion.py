@@ -3,6 +3,7 @@
 """Onion command spellings on OmegaPI. Never emulate OpenWrt firmware writes."""
 
 import argparse
+import fcntl
 import json
 import os
 import platform
@@ -194,6 +195,49 @@ def pwm(values):
     return ["pwm", "set", values[2], values[1], "--channel", values[0]]
 
 
+RESOLUTIONS = ("320x240", "640x480", "800x600", "1280x720")
+
+
+def camera_settings(action, value=None):
+    """Select defaults for local MJPEG snapshots without starting a server."""
+    folder = ETC / "omegapi"
+    path = folder / "camera"
+    if action in ("setup", "status") and value is not None:
+        raise ValueError("Use setup or status without an extra value")
+    if action == "resolution" and value not in RESOLUTIONS:
+        raise ValueError("Choose " + ", ".join(RESOLUTIONS))
+    if action == "fps" and not re.fullmatch(r"(?:[1-9]|[12][0-9]|30)", value or ""):
+        raise ValueError("Choose a capture rate from 1 to 30 fps")
+    if folder.is_symlink() or path.is_symlink():
+        raise ValueError("Unexpected camera settings path")
+    size, fps = "640x480", 0
+    if action != "setup" and path.exists():
+        if not path.is_file() or path.stat().st_size > 23:
+            raise ValueError("Invalid camera settings")
+        match = re.fullmatch(r"(\d+x\d+) (\d{1,2})\n", path.read_text(), re.ASCII)
+        if not match or match[1] not in RESOLUTIONS or int(match[2]) > 30:
+            raise ValueError("Run onion mjpg-streamer setup to reset camera settings")
+        size, fps = match[1], int(match[2])
+    if action == "resolution":
+        size = value
+    elif action == "fps":
+        fps = int(value)
+    elif action == "setup":
+        fps = 15
+    if action != "status":
+        folder.mkdir(mode=0o700, exist_ok=True)
+        with tempfile.NamedTemporaryFile("w", dir=folder, delete=False) as stream:
+            temp = Path(stream.name)
+            try:
+                stream.write(f"{size} {fps}\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+                os.replace(temp, path)
+            finally:
+                temp.unlink(missing_ok=True)
+    return {"resolution": size, "fps": fps or "auto", "mode": "snapshot"}
+
+
 def doctor(hw, root=Path("/")):
     """Report local facts. Exclude names, addresses, identifiers and profile data."""
     import omega_network
@@ -359,6 +403,9 @@ def main(argv):
     p.add_argument("-v", "--version", action="version", version="OmegaPI " + VERSION)
     sub = p.add_subparsers(dest="topic", required=True)
     sub.add_parser("doctor", help="Check this board without changing settings")
+    cam = sub.add_parser("mjpg-streamer", help="Configure local USB camera snapshots")
+    cam.add_argument("action", choices=("setup", "status", "resolution", "fps"))
+    cam.add_argument("value", nargs="?")
     sub.add_parser("os").add_argument("action", choices=["version", "check", "update"])
     host = sub.add_parser("hostname")
     host.add_argument("action", choices=("get", "set"))
@@ -392,7 +439,16 @@ def main(argv):
         report = doctor(omegapi_hw)
         print(json.dumps(report) if args.j else doctor_text(report))
         return 0
-    if args.topic == "os":
+    if args.topic == "mjpg-streamer":
+        if args.action == "status":
+            result = camera_settings(args.action, args.value)
+        else:
+            if os.geteuid():
+                raise ValueError("Run camera setup as root")
+            with open("/run/omegapi-camera.lock", "a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                result = camera_settings(args.action, args.value)
+    elif args.topic == "os":
         if args.action == "update":
             raise ValueError("Use matched OmegaPI releases. No firmware was written.")
         result = device() if args.action == "version" else release_info()

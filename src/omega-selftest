@@ -26,6 +26,8 @@ python3 -B -c 'import gpiod, serial, smbus, spidev; assert gpiod.Chip.OPEN_BY_LA
 python3 -B -c 'import onionGpio, ctypes; from OmegaExpansion import onionI2C, onionSpi; assert ctypes.sizeof(onionSpi.Block) == 32 and ctypes.sizeof(onionI2C.Message) == 12'
 omega --help >/dev/null
 gpioIrq --help >/dev/null
+onion -j mjpg-streamer status | grep -q '"resolution": "640x480"'
+test ! -f /etc/omegapi/camera
 omega dock info --json | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d["id"] in d["names"] and not set(d["pins"]) & set(map(int,d["reserved"]))'
 omega-usb list >/dev/null
 console-install-tool --check

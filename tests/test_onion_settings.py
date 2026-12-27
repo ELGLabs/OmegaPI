@@ -16,6 +16,44 @@ import onion
 
 
 class SettingsTests(unittest.TestCase):
+    def test_camera_preferences_are_local_and_atomic(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            patch.object(onion, "ETC", Path(tmp)),
+            patch.object(onion.subprocess, "run") as launch,
+        ):
+            path = Path(tmp) / "omegapi/camera"
+            self.assertEqual(onion.camera_settings("status")["fps"], "auto")
+            self.assertFalse(path.exists())
+            self.assertEqual(onion.camera_settings("setup")["fps"], 15)
+            for size in onion.RESOLUTIONS:
+                onion.camera_settings("resolution", size)
+                self.assertEqual(onion.camera_settings("status")["resolution"], size)
+            onion.camera_settings("fps", "30")
+            self.assertEqual(path.read_bytes(), b"1280x720 30\n")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            for key, value in (
+                ("resolution", "4096x2048"),
+                ("resolution", "../bad"),
+                ("fps", "-1"),
+                ("fps", "31"),
+                ("fps", "1.5"),
+                ("setup", "run"),
+            ):
+                with self.assertRaises(ValueError):
+                    onion.camera_settings(key, value)
+            self.assertEqual(path.read_bytes(), b"1280x720 30\n")
+            path.write_text("unexpected")
+            with self.assertRaises(ValueError):
+                onion.camera_settings("status")
+            onion.camera_settings("setup")
+            self.assertEqual(path.read_bytes(), b"640x480 15\n")
+            path.unlink()
+            path.symlink_to(Path(tmp) / "elsewhere")
+            with self.assertRaises(ValueError):
+                onion.camera_settings("setup")
+            launch.assert_not_called()
+
     def test_doctor_reports_local_state_without_unique_identifiers(self):
         with (
             tempfile.TemporaryDirectory() as tmp,

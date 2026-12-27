@@ -26,6 +26,7 @@ guest() {
     docker run --rm -v "$run:/work" omegapi-linux:local "$@"
 }
 if [[ "$mode" = all ]]; then
+    guest bash scripts/check-camera.sh
     guest bash scripts/prepare.sh
     guest bash scripts/qemu-stage.sh
     # Linux bind mounts keep root ownership. The unprivileged host emulator

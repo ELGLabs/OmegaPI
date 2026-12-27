@@ -43,6 +43,19 @@ On the development branch, the GPS app and `omega-serial gps` combine matching R
 - **Serial monitor** reads a sample from a free UART. `omega-serial dock --baud 115200` reads UART1. `omega-serial uart2 --baud 9600` requires the UART2 mux to be in UART mode. A read consumes data. Do not run a second reader.
 - **1-Wire** lists registered DS18B20 sensors in `/sys/bus/w1/devices/`. The new kernel supports attaching a GPIO master at runtime. Older kernels can still read sensors connected to an existing master.
 
+### USB camera settings on the development branch
+
+Use the [Onion command names](https://github.com/OnionIoT/Onion-Scripts/blob/924e9240fa9aa873bf2e10cd2e679c2d42c25955/onion.sh) to set defaults for local V4L2 snapshots. No command here starts an HTTP stream or changes the web login. `setup` resets the preferences to 640×480 and 15 fps.
+
+```sh
+onion mjpg-streamer status
+onion mjpg-streamer resolution 320x240
+onion mjpg-streamer fps 10
+omega-camera > frame.jpg
+```
+
+Choose 320×240, 640×480, 800×600 or 1280×720. For a single photo, use `omega-camera --resolution 640x480 > photo.jpg`. A camera may choose a nearby supported size or rate. The 1–30 fps setting requests a device capture rate. The browser still downloads one frame at a time and limits each JPEG to 1 MiB.
+
 ## Set up a 1-Wire bus
 
 The [original example](https://docs.onion.io/omega2-docs/communicating-with-1w-devices.html) uses GPIO19. **On Arduino Dock 2 that pin resets the ATmega328P.** Choose one free GPIO from 0–3, 14, 35–37. With power off, connect an externally powered 3.3 V DS18B20, a common ground and the sensor’s specified pull-up to 3.3 V. The example below assumes the data wire is on GPIO14.
