@@ -2,6 +2,7 @@
 """Exercise the console update on an isolated directory, without root."""
 
 import importlib.util
+import json
 import os
 import tempfile
 import unittest
@@ -48,6 +49,112 @@ class ConsoleUpdateTests(unittest.TestCase):
 
     def plan(self):
         return installer.existing_install(self.files, self.target, self.bundle)
+
+    def apply_update(self, label="bundle-a"):
+        changes, known = self.plan()
+        (self.bundle / "SHA256SUMS").write_text(label)
+        with patch.object(installer.os, "sync", create=True):
+            saved = installer.backup(changes, known, self.target)
+        installer.record_update(saved, changes, known, self.bundle)
+        for rel in changes:
+            installer.replace(self.bundle / "files" / rel, self.target / rel)
+        installer.select_backup(saved)
+        return saved
+
+    def rollback_plan(self):
+        return installer.rollback_plan(self.files, self.target, self.bundle)
+
+    def rollback(self):
+        with (
+            patch.object(installer.os, "sync", create=True),
+            patch.object(installer, "web_running", return_value=False),
+        ):
+            installer.rollback(
+                *self.rollback_plan(), root=self.target, base=self.bundle
+            )
+
+    def test_follow_up_build_and_restore_each_previous_version(self):
+        added = Path("usr/local/sbin/urldecode")
+        (self.bundle / "files" / added).symlink_to("omega-compat")
+        self.files.insert(0, added)
+        user = self.target / "my-file"
+        user.write_text("local document")
+        first = self.apply_update()
+        self.assertEqual(self.plan()[0], [])
+        self.assertEqual(installer.active_backup(), first)
+        self.assertNotIn("my-file", (first / "receipt.json").read_text())
+        self.assertEqual(self.rollback_plan()[0], [added, self.web, installer.HW])
+        self.assertEqual((self.target / self.web).read_bytes(), b"new")
+        (self.bundle / "files" / self.web).write_bytes(b"newer")
+        self.assertEqual(self.plan()[0], [self.web])
+        second = self.apply_update("bundle-b")
+        self.assertEqual(installer.active_backup(), second)
+        self.assertEqual(self.rollback_plan(), ([self.web], second, first))
+        self.rollback()
+        self.assertEqual(installer.active_backup(), first)
+        self.assertEqual((self.target / self.web).read_bytes(), b"new")
+        with self.assertRaisesRegex(RuntimeError, "most recent"):
+            self.rollback_plan()
+        (self.bundle / "files" / self.web).write_bytes(b"new")
+        (self.bundle / "SHA256SUMS").write_text("bundle-a")
+        self.rollback()
+        self.assertIsNone(installer.active_backup())
+        self.assertEqual((self.target / self.web).read_bytes(), b"old")
+        self.assertFalse((self.target / added).is_symlink())
+        self.assertEqual(user.read_text(), "local document")
+        self.assertEqual(self.plan()[0], [added, self.web, installer.HW])
+        with self.assertRaisesRegex(RuntimeError, "No previous"):
+            self.rollback_plan()
+
+    def test_refuse_changed_backup_or_local_changes(self):
+        saved = self.apply_update()
+        (saved / self.web).write_bytes(b"bad backup")
+        with self.assertRaisesRegex(RuntimeError, "Backup mismatch"):
+            self.rollback_plan()
+        (saved / self.web).write_bytes(b"old")
+        (self.target / self.unchanged).write_bytes(b"modified")
+        for action in (self.plan, self.rollback_plan):
+            with self.assertRaisesRegex(RuntimeError, "modified file"):
+                action()
+        self.assertEqual((self.target / self.web).read_bytes(), b"new")
+        self.assertEqual((self.target / self.unchanged).read_bytes(), b"modified")
+
+    def test_reject_invalid_backup_paths(self):
+        saved = self.apply_update()
+        pointer = saved.parent / "current"
+        pointer.write_text("../before-console-00000000\n")
+        with self.assertRaisesRegex(RuntimeError, "Invalid backup name"):
+            self.rollback_plan()
+        pointer.unlink()
+        pointer.symlink_to(saved / "receipt.json")
+        with self.assertRaisesRegex(RuntimeError, "Invalid backup"):
+            self.rollback_plan()
+        installer.select_backup(saved)
+        bad = json.loads((saved / "receipt.json").read_text())
+        bad["before"]["../unrelated"] = None
+        (saved / "receipt.json").write_text(json.dumps(bad))
+        with self.assertRaisesRegex(RuntimeError, "checksum"):
+            self.rollback_plan()
+        installer.select_backup(saved)
+        with self.assertRaisesRegex(RuntimeError, "layout"):
+            self.rollback_plan()
+
+    def test_failed_rollback_puts_the_verified_new_version_back(self):
+        saved = self.apply_update()
+        real = installer.replace
+
+        def fail_once(src, dst):
+            if src == saved / installer.HW:
+                raise OSError("read error")
+            return real(src, dst)
+
+        with (
+            patch.object(installer, "replace", side_effect=fail_once),
+            self.assertRaisesRegex(OSError, "read error"),
+        ):
+            self.rollback()
+        self.assertEqual(installer.active_backup(), saved)
+        self.assertEqual(self.plan()[0], [])
 
     def test_revert_changed_files_only(self):
         changes, known = self.plan()

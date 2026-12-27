@@ -124,6 +124,22 @@ Save open work first. Updating closes web sessions, including Terminal. The inst
 
 3. Wait for `OMEGAPI-CONSOLE-INSTALLED`. Run `omega-web status` and [sign in](#sign-in). No reboot is required. If the AP is off, the console will start the next time the Omega starts its AP.
 
+### Undo a development console update
+
+Keep the original extracted **development** bundle on the card. After the first upgrade with this installer, you can return to the previous web and command-line files. Save your work and use SSH or UART. In the same directory as step 2, run the first command to preview the change.
+
+```sh
+python3 -IB OmegaPI-console/install.py --rollback --check
+```
+
+If you see `OMEGAPI-CONSOLE-CHECK-OK`, run the following command to restore the previous application. Wait for `OMEGAPI-CONSOLE-RESTORED`.
+
+```sh
+python3 -IB OmegaPI-console/install.py --rollback
+```
+
+Each rollback uses the bundle you most recently installed. It checks the current files, command links and saved copies before stopping the web service. A mismatch stops the operation. Debian dependencies, documents, accounts and configuration remain in place. Older installers did not create a rollback record. Do not run the installer inside the web Terminal, which closes when the service restarts.
+
 ### Development build checks
 
 Open Wi-Fi to see the active channel, gateway and any subnet collision. If multiple routers have the same name, choose a specific BSSID in the router form. Leave the field empty to allow roaming. Under Settings, check the clock before choosing **Sync now**. The GPS app shows speed and course if the attached receiver provides them. These additions are on the development branch.
