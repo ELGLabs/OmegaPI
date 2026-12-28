@@ -6,12 +6,15 @@ Use this page to keep an existing OpenWrt card, transfer files over UART or diag
 
 ## Check the bootloader pairing
 
-**Have several ZIPs with the same name?** [Download the offline checker](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/check-downloads.html). Open it in Chrome and select the original card and U-Boot ZIP files. It identifies exact public downloads through v0.6.0, even if they have been renamed. No files leave your computer. The checker cannot identify the monitor currently installed on your board.
+**Have several ZIPs with the same name?** [Download the offline checker](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/check-downloads.html). Open it in Chrome and select the original card and U-Boot ZIP files. It identifies exact public downloads through v0.7.0, even if they have been renamed. No files leave your computer. The checker cannot identify the monitor currently installed on your board.
+
+For a v0.7.0 card, download the [Mac launcher](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-start.zip) and [setup guide](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/setup.html) from the release page. They contain the final archive sizes and SHA-256 values. The source tree contains the templates used before packaging.
 
 Use the card from the same build as your OmegaPI bootloader. Compare **all three** values against the `monitor-pair.h` file supplied with the build. A console update leaves them unchanged. Two builds of the same Git revision can produce different kernels.
 
 | Release | Boot set | Kernel bytes | Kernel CRC32 |
 | --- | --- | ---: | --- |
+| [v0.7.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.7.0) | `f0f24e3a0ed939df` | 4,350,115 | `70d73606` |
 | [v0.6.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0) | `13c9aa8ba83d14fd` | 4,339,199 | `a227b307` |
 | [v0.5.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.5.0) | `0d0626979c9daf60` | 4,338,780 | `9abeeb84` |
 | [v0.4.2](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.4.2) | `5f0c2999e583c173` | 4,073,947 | `eb17913d` |

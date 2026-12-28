@@ -96,6 +96,7 @@ li{gap:6px 10px}
 // Exact public release assets. Each tuple is the byte length and SHA-256.
 // Cross-checked with SHA256SUMS and the asset digest reported by GitHub.
 const releases=[
+{"tag":"v0.7.0","id":"f0f24e3a0ed939df","size":4350115,"crc":"70d73606","files":{"pair":[118,"1aff6465aa6e727efbe92a2a6122edf0bc324ca0a069aa7ce34f3abfeaf10c14"],"kit":[183520752,"c25ca6718289c90e9a29d02bf3af3ef964273f774403c76edf361d9996fb742d"],"app":[1824948,"6d6e386b2be8c5a4c8dc8055087e54d1b58469bc350b45baeb55bccc83b17e59"],"disk":[164881126,"1053fb7b89e3778fc778291b1b19ffaebee68a2f7b08c7d4fc58b163e99366e4"],"ram":[67392030,"c347e5538f3d76779f66cfc5a655f7a3bf018c7d144eafa2a50946c5ed5dad6b"],"monitor":[1798586,"c6a5a30db4f250e61ab56f7576ba9cd2ed6a613cf5fb6dbb587b6b897a7d507c"],"start":[43962,"743182f4a6dda6bbb6e30b09d777660fd95d8e0c95b0073d62410608537dd9f5"],"update":[1863768,"96cb65917f83d29c536181dcf0dbf35497eae34e4969acf3452f4632af8817cd"]}},
 {"tag":"v0.6.0","id":"13c9aa8ba83d14fd","size":4339199,"crc":"a227b307","files":{"pair":[118,"0f6c980c56fadf14b24f836bfb4bd7bd1a9ffe95e84f46f5189811c1fdc801a2"],"kit":[181614798,"f05813b8bf1a3dc2a1c2df9735c9a93a9a30876bc5fb27817c643e2410193a7c"],"app":[1815312,"6c56a288060322f9f969732c52ef1acccd3e407cef03d04a64c5de196556864a"],"disk":[164808121,"c47d74ca0cd81424f60d788d32b8944cca590f06adeb4accd1ca14f2c1188a50"],"ram":[67356351,"4cfd00bad610317e50932542ea75163910c90d506964f5e429b2f533ac929c20"],"monitor":[1796061,"9a1860f936c251e5c48b6d4f68689c7bb0bf0b1a6f55009152ebb9d09cc848d0"]}},
 {"tag":"v0.5.0","id":"0d0626979c9daf60","size":4338780,"crc":"9abeeb84","files":{"pair":[118,"aa0c125e3a539cbba8a11a6654925f538fce1f1caebabf0c4a3021a7fe734337"],"kit":[181482343,"60beaa4dd6023aeb54ff5c2b10f45bc6c0a7070b1e5d62229e6080cb78cfdec4"],"app":[1776812,"91aa5325f5921296770a9abe2f0aa1bda60b929e0fe73777d18ae21a5aa5d750"],"disk":[164733193,"359a98ff1aecd685b0dc8366f21151802c834ae3f8918cc45f1ebbc7c7c57bde"],"ram":[67320329,"1acedc77574628dd1d30c05e3c7ffa2eb7baa543f50e608c496d193aedd9e40d"],"monitor":[1796053,"aaa213c25e4d625d4706cccce5442dd952f215b66ef63bc910d9f63531b90663"]}},
 {"tag":"v0.4.2","id":"5f0c2999e583c173","size":4073947,"crc":"eb17913d","files":{"pair":[118,"6bbdd507d0c071440ef37307dd5fbe5a9661960919a1acd496c31b18da50a714"],"kit":[188688848,"08f04a7d3bbcec1c0daded0630e8a145d4255a56e5d3710e102e6d7bfb4e76b7"],"app":[895644,"c03a6f6f542f4a917ea069d1e9ec4a7e3203d26a78790612b2a16812bcf11ee5"],"disk":[169874923,"3f87b1f7d83bb06e7e5378fa6642aec108e652c0ae47c5cda0ecb986e92f997c"],"ram":[69677148,"458bb355d25a94102687a096d27596f343912b33ab24f27eeca3c45400774624"],"monitor":[1796043,"57e52d48b9e4e64a2165088797c46aa7df842069db399d84a1d99568228d645a"]}},
@@ -111,6 +112,7 @@ const entries=[];
 const names={
  disk:["Persistent card","Thẻ lưu dữ liệu"],ram:["RAM card","Thẻ chạy tạm"],
  kit:["Boot kit","Bộ khởi động"],monitor:["U-Boot archive","Gói U-Boot"],
+ start:["Mac serial launcher","Công cụ khởi động trên Mac"],update:["Console updater","Công cụ cập nhật giao diện"],
  app:["Console update","Cập nhật giao diện"],pair:["Boot settings file","Tệp thông số khởi động"]
 };
 function node(tag,txt,cls){
@@ -130,7 +132,7 @@ function render(){
  $("clear").hidden=!entries.length;
  $("lead").textContent=tr("Choose your original card ZIP and U-Boot ZIP. The names can be identical across versions, so this page checks the contents.","Chọn tệp ZIP của thẻ và ZIP U-Boot còn nguyên. Các phiên bản có thể dùng cùng tên tệp, nên trang này kiểm tra nội dung.");
  $("privacy").textContent=tr("Runs on this device. No uploads, disk writes or flashing.","Kiểm tra ngay trên máy. Không tải tệp lên mạng, ghi thẻ hay nạp firmware.");
- $("limit").textContent=tr("Covers seven public releases through v0.6.0. It cannot read the bootloader installed on a board. Keep custom builds with their original cards.","Hỗ trợ bảy bản công khai đến v0.6.0. Trang này không đọc được U-Boot đã cài trên bo. Hãy giữ thẻ gốc nếu dùng bản tùy chỉnh.");
+ $("limit").textContent=tr("Covers eight public releases through v0.7.0. It cannot read the bootloader installed on a board. Keep custom builds with their original cards.","Hỗ trợ tám bản công khai đến v0.7.0. Trang này không đọc được U-Boot đã cài trên bo. Hãy giữ thẻ gốc nếu dùng bản tùy chỉnh.");
  $("guide").textContent=tr("Boot set table","Bảng đối chiếu");
  $("install").textContent=tr("Installation guide","Hướng dẫn cài đặt");
  $("install").href="https://github.com/ELGLabs/OmegaPI/blob/main/docs/install"+(vi?".vi":"")+".md";
@@ -164,7 +166,7 @@ function render(){
  if(entries.some(r=>!r.match)){
   say(tr("Checking SHA-256","Đang kiểm tra SHA-256"),tr("Keep this page open.","Hãy giữ trang này mở."));return;
  }
- const boot=entries.filter(r=>r.type!=="app");
+ const boot=entries.filter(r=>r.type!=="app"&&r.type!=="update");
  if(!boot.length){
   say(tr("Console archive identified","Đã nhận diện gói giao diện"),tr("The console updater checks the installed files. It does not replace the kernel or U-Boot.","Trình cập nhật sẽ kiểm tra ứng dụng đã cài. Kernel và U-Boot được giữ nguyên."));return;
  }
