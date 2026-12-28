@@ -141,7 +141,7 @@ class Networks(unittest.TestCase):
         )
         with (
             patch.object(
-                omega, "run", side_effect=[None, None, busy, busy, busy, None, None]
+                omega, "run", side_effect=[None, None, *([busy] * 5), None, None]
             ) as run,
             patch.object(omega_network.time, "sleep"),
             self.assertRaisesRegex(RuntimeError, "busy"),
@@ -149,6 +149,27 @@ class Networks(unittest.TestCase):
             self.send("scan")
         self.assertEqual(run.call_args_list[-2].args[-1], "down")
         self.assertEqual(run.call_args_list[-1].args[-1], "00:11:22:33:44:55")
+
+    def test_retry_transient_link_and_scan_failures_keeps_ap_online(self):
+        self.make_interfaces(distinct=True)
+        transient = subprocess.CalledProcessError(
+            1, ["ip"], stderr=b"Device or resource busy"
+        )
+        aborted = subprocess.CalledProcessError(1, ["iw"], output="scan aborted!")
+        again = subprocess.CalledProcessError(1, ["iw"], stderr="Try again (-11)")
+        sample = "BSS sample\n\tfreq: 2437\n\tsignal: -55 dBm\n\tSSID: Nearby\n"
+        ok = subprocess.CompletedProcess(["iw"], 0, stdout=sample)
+        with (
+            patch.object(
+                omega,
+                "run",
+                side_effect=[transient, None, aborted, again, ok, transient, None],
+            ) as run,
+            patch.object(omega_network.time, "sleep"),
+        ):
+            self.assertEqual(self.send("scan")["results"][0]["ssid"], "Nearby")
+        self.assertTrue(all("ap0" not in c.args for c in run.call_args_list))
+        self.assertEqual(run.call_args.args[-1], "down")
 
     def test_scan_failure_before_up_restores_address(self):
         self.make_interfaces()

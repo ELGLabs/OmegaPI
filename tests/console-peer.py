@@ -25,6 +25,26 @@ def request(method, path, body=None, status=200):
         c.request(method, path, body, headers=headers)
         r = c.getresponse()
         data = r.read()
+        if r.status != status and path == "/api/wifi" and r.status == 400:
+            # Only a fixed category goes to the CI log, never a response body.
+            message = json.loads(data).get("error", "")
+            label = next(
+                (
+                    name
+                    for name in (
+                        "busy",
+                        "timed out",
+                        "same address",
+                        "blocked",
+                        "missing",
+                        "driver",
+                        "unavailable",
+                    )
+                    if name in message.lower()
+                ),
+                "other",
+            )
+            raise AssertionError(f"Wi-Fi operation failed ({label})")
         assert r.status == status, (path, r.status)
         if path == "/api/login" and status == 200:
             cookie = r.getheader("Set-Cookie")

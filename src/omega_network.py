@@ -693,6 +693,34 @@ def unique_address(hw, interface, peer):
     raise RuntimeError("No local address available for Wi-Fi")
 
 
+def retryable_scan(error):
+    text = (str(error.stderr or "") + " " + str(error.stdout or "")).lower()
+    return any(
+        token in text
+        for token in (
+            "(-16)",
+            "resource busy",
+            "(-11)",
+            "try again",
+            "scan aborted",
+            "(-100)",
+            "network is down",
+        )
+    )
+
+
+def scan_link(hw, *args):
+    for attempt in range(3):
+        try:
+            return hw.run(
+                "ip", "link", "set", "wlan0", *args, capture_output=True, timeout=4
+            )
+        except subprocess.CalledProcessError as exc:
+            if not retryable_scan(exc) or attempt == 2:
+                raise
+            time.sleep(0.25 * (attempt + 1))
+
+
 @contextlib.contextmanager
 def scan_interface(hw):
     iface = hw.WLAN
@@ -704,23 +732,26 @@ def scan_interface(hw):
     previous = unique_address(hw, iface, iface.parent / "ap0")
     up = False
     try:
-        hw.run("ip", "link", "set", "wlan0", "up", capture_output=True)
+        scan_link(hw, "up")
         up = True
         yield
     finally:
         if up:
-            hw.run("ip", "link", "set", "wlan0", "down", capture_output=True)
+            scan_link(hw, "down")
         if previous:
-            hw.run(
-                "ip", "link", "set", "wlan0", "address", previous, capture_output=True
-            )
+            scan_link(hw, "address", previous)
 
 
 def scan(hw):
     try:
         with scan_interface(hw):
-            for attempt in range(3):
-                start = time.monotonic()
+            start = time.monotonic()
+            for attempt in range(5):
+                remaining = 15 if not attempt else 15 - (time.monotonic() - start)
+                if remaining <= 0:
+                    raise RuntimeError(
+                        "Wi-Fi is busy. Wait a few seconds and scan again."
+                    )
                 try:
                     output = hw.run(
                         "iw",
@@ -732,7 +763,7 @@ def scan(hw):
                         capture_output=True,
                         text=True,
                         errors="replace",
-                        timeout=7,
+                        timeout=min(7, remaining),
                     )
                     return parse_scan(output.stdout)
                 except subprocess.TimeoutExpired:
@@ -753,9 +784,9 @@ def scan(hw):
                     age = int(1000 * (time.monotonic() - start))
                     return parse_scan(output.stdout, max_age_ms=age)
                 except subprocess.CalledProcessError as exc:
-                    if "(-16)" not in str(exc.stderr) or attempt == 2:
+                    if not retryable_scan(exc) or attempt == 4:
                         raise
-                    time.sleep(0.5)
+                    time.sleep(min(0.5 * (attempt + 1), remaining))
     except subprocess.TimeoutExpired:
         raise RuntimeError(
             "Wi-Fi scan timed out. Try again in a few seconds."
