@@ -21,6 +21,10 @@ Giữ lại đúng bộ tệp đã cài. Nếu cần quay lại sau khi thử b�
 4. Chọn **Select target**. Đối chiếu tên và dung lượng thẻ. **Bấm Flash! sẽ xóa ổ đã chọn.** Nếu chưa chắc, dừng lại. Khi Etcher kiểm tra xong, đẩy thẻ ra an toàn. Nếu macOS hỏi khởi tạo thẻ, chọn **Ignore**.
 5. Tắt nguồn bo rồi lắp thẻ.
 
+## Nếu đã tải nhiều bản trùng tên
+
+[Tải trang kiểm tra tệp](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/check-downloads.html) và mở bằng Chrome. Chọn **Tiếng Việt** rồi chọn ZIP thẻ và ZIP U-Boot gốc. Trang nhận diện các tệp công khai từ v0.1.0 đến v0.6.0 bằng SHA-256 ngay trên máy. Nếu báo khác bộ hoặc không nhận diện được, giữ nguyên thẻ đang dùng. Kết quả chỉ áp dụng cho tệp bạn chọn. Muốn biết U-Boot đang cài trên bo, hãy xem lại [thông tin bộ khởi động](boot.md#check-the-bootloader-pairing).
+
 ## Bật bo
 
 - **Đã có U-Boot công khai đúng bộ v0.6.0** (`13c9aa8ba83d14fd`) thì bật bình thường và chờ khoảng một phút. Không bấm nút.

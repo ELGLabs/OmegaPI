@@ -6,7 +6,9 @@ Use this page to keep an existing OpenWrt card, transfer files over UART or diag
 
 ## Check the bootloader pairing
 
-Use the card from the same build as your OmegaPI bootloader. Compare **all three** values against the `monitor-pair.h` file from the U-Boot ZIP. A console update leaves them unchanged. Two builds of the same Git revision can produce different kernels.
+**Have several ZIPs with the same name?** [Download the offline checker](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/check-downloads.html). Open it in Chrome and select the original card and U-Boot ZIP files. It identifies exact public downloads through v0.6.0, even if they have been renamed. No files leave your computer. The checker cannot identify the monitor currently installed on your board.
+
+Use the card from the same build as your OmegaPI bootloader. Compare **all three** values against the `monitor-pair.h` file supplied with the build. A console update leaves them unchanged. Two builds of the same Git revision can produce different kernels.
 
 | Release | Boot set | Kernel bytes | Kernel CRC32 |
 | --- | --- | ---: | --- |
@@ -18,7 +20,7 @@ Use the card from the same build as your OmegaPI bootloader. Compare **all three
 | [v0.2.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.2.0) | `70a5f87566e74260` | 4,073,795 | `cbd4aa4c` |
 | [v0.1.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.1.0) | `bbdfc2e558a56b07` | 4,073,785 | `a5be437c` |
 
-**Already running a custom build?** Keep the original boot files and [update only the console](console.md#update-a-persistent-card). The [custom board test](board-results.md#subsequent-automatic-boot-on-the-existing-card) used a v0.1.0 carrier with a newer kernel. Its boot set ID matches v0.1.0, but the kernel length and checksum differ. Neither public card is a substitute for that custom pair.
+**Already running a custom build?** Keep the original boot files and [update only the console](console.md#update-a-persistent-card). The [custom board test](board-results.md#subsequent-automatic-boot-on-the-existing-card) used a v0.1.0 carrier with a newer kernel. Its boot set ID matches v0.1.0, but the kernel length and checksum differ. Keep the matching card with that monitor.
 
 The [earlier hardware test](board-results.md#automatic-boot-from-power-on) used the original v0.1.0 pair. In the MIPS model that monitor starts OpenWrt with either v0.2.0 card. If your installed monitor matches a row above, the release link in that row has both the card images and their checksums.
 

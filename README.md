@@ -12,7 +12,7 @@ Debian 12 Bookworm (`mipsel`) and [Linux 7.4](https://github.com/ELGLabs/linux/t
 
 **[Download v0.6.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0)** · [Persistent card](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-persistent.img.zip) · [RAM card](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-ram.img.zip) · [U-Boot](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-uboot.zip)
 
-Keep the bootloader and card from the same release. An older bootloader can start OpenWrt with a new card.
+Keep the bootloader and card from the same release. [Check the two ZIP files offline](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/check-downloads.html) before writing.
 
 ## [First login](docs/install.md#first-boot)
 

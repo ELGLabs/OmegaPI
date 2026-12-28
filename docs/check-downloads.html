@@ -1,0 +1,223 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OmegaPI · Check your downloads</title>
+<style>
+:root{font:500 16px/1.55 system-ui,sans-serif;color:#231d44;background:#faf9ff;--purple:#5739c8;--muted:#5e5874;--line:#dedced}
+*{box-sizing:border-box}
+body,h1,h2,p,ol{margin:0}
+header{background:#211946;color:#fff}
+.wrap{max-width:900px;margin:auto;padding:0 28px}
+header .wrap,.line{display:flex;align-items:center;gap:12px}
+header .wrap{height:74px}
+header strong{display:flex;gap:10px;align-items:center;font-size:1.36rem;letter-spacing:-.03em}
+svg{width:34px;height:34px}
+button,input{font:inherit}
+button,.pick{min-height:46px;padding:10px 16px;font-weight:650;border:1px solid #b5abc9;border-radius:9px;color:var(--purple);background:white;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;line-height:1.35;text-align:center}
+button:hover{background:#f3f0ff}
+#language{margin-left:auto;color:white;background:none;border-color:#9289b1}
+#language:hover{background:#473b73}
+main.wrap{padding-block:clamp(32px,7vh,84px)}
+h1{font-size:clamp(1.9rem,4.8vw,2.65rem);line-height:1.15;letter-spacing:-.045em}
+h2{font-size:1.15rem;line-height:1.3;margin-bottom:.4rem}
+p{overflow-wrap:anywhere}
+.lead{color:var(--muted);margin-top:16px;max-width:72ch;font-size:1.07rem}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:26px 0 12px}
+.pick{position:relative;background:var(--purple);color:#fff;border-color:var(--purple);gap:8px}
+.pick:hover{background:#4028a1}
+.pick svg{width:20px;height:20px}
+input{position:absolute;opacity:0;inset:0;width:100%;height:100%;cursor:pointer}
+.pick:focus-within,:focus-visible{outline:3px solid #9663db;outline-offset:3px}
+small{color:var(--muted);font-size:.92rem}
+ol{padding:0;list-style:none;margin-block:21px}
+li{padding:16px 1px;border-top:1px solid var(--line);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 18px}
+li:last-child{border-bottom:1px solid var(--line)}
+li button{grid-area:1/2/3;align-self:center}
+li strong,li span,code{overflow-wrap:anywhere;min-width:0}
+code{font-size:.88em}
+.good{color:#046242}
+.bad{color:#9b2149}
+.result{background:#f0edfc;border-left:4px solid var(--purple);padding:18px 22px;margin:24px 0}
+.result.good{background:#e1f7ec;border-color:#087047}
+.result.bad{background:#fff0f3;border-color:#b22a57}
+.result p+p{margin-top:6px}
+footer{color:var(--muted);margin-top:32px}
+footer p{font-size:.94rem;max-width:72ch}
+a{color:var(--purple);font-weight:650;text-underline-offset:4px}
+footer a{display:inline-flex;align-items:center;min-height:46px;margin-right:22px}
+[hidden]{display:none!important}
+@media(max-width:510px){
+.wrap{padding:0 17px}
+header .wrap{height:64px}
+header strong{font-size:1.18rem}
+header svg{width:28px}
+button,.pick{padding-inline:11px}
+li{gap:6px 10px}
+.result{padding:15px}
+.actions{gap:9px}
+}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap">
+  <strong><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 39h12v-6a15 15 0 1 1 12 0v6h12" stroke="#ffbddc" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="20" r="4.5" fill="#fffaf8"/></svg>OmegaPI</strong>
+  <button type="button" id="language">Tiếng Việt</button>
+</div>
+</header>
+<main class="wrap">
+<h1 id="title">Check your downloads</h1>
+<p id="lead" class="lead"></p>
+<div class="actions">
+<label class="pick">
+<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h6l2 2h8v11H4z M4 11h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+<span id="choose">Choose files</span>
+<input id="files" type="file" accept=".zip,.xz,.h" multiple>
+</label>
+<button id="clear" type="button" hidden></button>
+</div>
+<small id="privacy"></small>
+<ol id="rows"></ol>
+<section id="out" class="result" role="status" aria-live="polite"></section>
+<footer>
+<p id="limit"></p>
+<a id="guide" href="https://github.com/ELGLabs/OmegaPI/blob/main/docs/boot.md#check-the-bootloader-pairing" target="_blank" rel="noopener"></a>
+<a id="install" href="https://github.com/ELGLabs/OmegaPI/blob/main/docs/install.md" target="_blank" rel="noopener"></a>
+</footer>
+<noscript>Enable JavaScript to check files, or read docs/boot.md.</noscript>
+</main>
+<script>
+"use strict";
+// Exact public release assets. Each tuple is the byte length and SHA-256.
+// Cross-checked with SHA256SUMS and the asset digest reported by GitHub.
+const releases=[
+{"tag":"v0.6.0","id":"13c9aa8ba83d14fd","size":4339199,"crc":"a227b307","files":{"pair":[118,"0f6c980c56fadf14b24f836bfb4bd7bd1a9ffe95e84f46f5189811c1fdc801a2"],"kit":[181614798,"f05813b8bf1a3dc2a1c2df9735c9a93a9a30876bc5fb27817c643e2410193a7c"],"app":[1815312,"6c56a288060322f9f969732c52ef1acccd3e407cef03d04a64c5de196556864a"],"disk":[164808121,"c47d74ca0cd81424f60d788d32b8944cca590f06adeb4accd1ca14f2c1188a50"],"ram":[67356351,"4cfd00bad610317e50932542ea75163910c90d506964f5e429b2f533ac929c20"],"monitor":[1796061,"9a1860f936c251e5c48b6d4f68689c7bb0bf0b1a6f55009152ebb9d09cc848d0"]}},
+{"tag":"v0.5.0","id":"0d0626979c9daf60","size":4338780,"crc":"9abeeb84","files":{"pair":[118,"aa0c125e3a539cbba8a11a6654925f538fce1f1caebabf0c4a3021a7fe734337"],"kit":[181482343,"60beaa4dd6023aeb54ff5c2b10f45bc6c0a7070b1e5d62229e6080cb78cfdec4"],"app":[1776812,"91aa5325f5921296770a9abe2f0aa1bda60b929e0fe73777d18ae21a5aa5d750"],"disk":[164733193,"359a98ff1aecd685b0dc8366f21151802c834ae3f8918cc45f1ebbc7c7c57bde"],"ram":[67320329,"1acedc77574628dd1d30c05e3c7ffa2eb7baa543f50e608c496d193aedd9e40d"],"monitor":[1796053,"aaa213c25e4d625d4706cccce5442dd952f215b66ef63bc910d9f63531b90663"]}},
+{"tag":"v0.4.2","id":"5f0c2999e583c173","size":4073947,"crc":"eb17913d","files":{"pair":[118,"6bbdd507d0c071440ef37307dd5fbe5a9661960919a1acd496c31b18da50a714"],"kit":[188688848,"08f04a7d3bbcec1c0daded0630e8a145d4255a56e5d3710e102e6d7bfb4e76b7"],"app":[895644,"c03a6f6f542f4a917ea069d1e9ec4a7e3203d26a78790612b2a16812bcf11ee5"],"disk":[169874923,"3f87b1f7d83bb06e7e5378fa6642aec108e652c0ae47c5cda0ecb986e92f997c"],"ram":[69677148,"458bb355d25a94102687a096d27596f343912b33ab24f27eeca3c45400774624"],"monitor":[1796043,"57e52d48b9e4e64a2165088797c46aa7df842069db399d84a1d99568228d645a"]}},
+{"tag":"v0.4.1","id":"b53ff1c7b22f5fc1","size":4073422,"crc":"16da6997","files":{"pair":[118,"9886a94b26f6c7e9958bfc08b1cf000f7c9bf2b05c19a0b0d9eb8742514f6c71"],"kit":[188501911,"d19b750a05071807d21959454a6bbbb9fbb947ac737e79e4595256b4dd262d43"],"app":[886524,"f6b311232f74b5d1f9693fee90ee9de38a8df4f9f2d10ff9013fbec77abab7eb"],"disk":[169855908,"80fef15c27207becb547291698f761c9fbd9f59bcffddea4fb3270d3d83564f4"],"ram":[69667130,"552dc047f794f620048a6fe8db68dc6d5060bc59dc43e648c95803756c04fad3"],"monitor":[1796025,"cc47b4d78a586257c0881b187f4a028da039b9ce6ebf7b48b10320b4dde3f6f6"]}},
+{"tag":"v0.3.0","id":"e84b0492e3e4f356","size":4073723,"crc":"f1dbbc1a","files":{"pair":[118,"e09c3d82fca56e1aa110d402b41c2890dd8df028d953e9c9b55fdf19f2fe370c"],"kit":[183490185,"a2614aa154f38e6a84134bc83655346f1cbbcf1d4f03bdaec9f7a3ee7f9c8214"],"disk":[166161614,"465bcd57d11a541c8b229162b63521a6a023121c83e98a8390f05c5186b670c8"],"ram":[68063703,"f34d9d41de607c29d1ecf6e48361eda06467752b718f0e7a6e6f6e100fd0abba"],"monitor":[1795696,"678deb5b47b24c89e3c51dd808c959d0a74dc99d2ca02185703e3efad10e7a41"]}},
+{"tag":"v0.2.0","id":"70a5f87566e74260","size":4073795,"crc":"cbd4aa4c","files":{"pair":[118,"1857f65ed0368a4c9156a0ea0bee4dfbab156d5828d8eb73b08ef5e9f305466f"],"kit":[176940438,"2721ecb97d9959e45b672d098c12061404f6af985a44ac316f77acda7a5b5eaa"],"disk":[160419785,"01e762d6ecd45681f085b3f0558c0ccea04f6d5ab9d87319877d325ed131261e"],"ram":[65642487,"8d0f42f26468db39b22a67adfcd3b4e370c51b50641bf3de87ed67cdce35b132"],"monitor":[1792268,"13fad86d8cd945fd85da849b1056c8a09c4bf2183e595a0d6137da85e4a2b927"]}},
+{"tag":"v0.1.0","id":"bbdfc2e558a56b07","size":4073785,"crc":"a5be437c","files":{"pair":[118,"d18bdc4ada23b2fbe1a1b4c8a1e61498d0fe63abce8a11b25ca240dce268ad60"],"kit":[177735041,"e1f129a8160204a58d2818d827f9305123c457b5b344d9d3bfbb548407ceb94b"],"disk":[160081275,"32279bebe4277724a61166090c9d06684e06e6adefe52c47f1069016a2e80be7"],"ram":[65651215,"21fd9941b4bd52de0f8205ff63fe739625637b573553f9d92558a501b2a59180"]}}
+];
+const $=id=>document.getElementById(id);
+let vi=location.hash==="#vi"||(!location.hash&&navigator.language.startsWith("vi"));
+const tr=(en,vn)=>vi?vn:en;
+const entries=[];
+const names={
+ disk:["Persistent card","Thẻ lưu dữ liệu"],ram:["RAM card","Thẻ chạy tạm"],
+ kit:["Boot kit","Bộ khởi động"],monitor:["U-Boot archive","Gói U-Boot"],
+ app:["Console update","Cập nhật giao diện"],pair:["Boot settings file","Tệp thông số khởi động"]
+};
+function node(tag,txt,cls){
+ const n=document.createElement(tag);
+ n.textContent=txt;
+ if(cls)n.className=cls;
+ return n;
+}
+function render(){
+ document.documentElement.lang=vi?"vi":"en";
+ document.title="OmegaPI · "+tr("Check your downloads","Kiểm tra tệp đã tải");
+ $("title").textContent=tr("Do these files match?","Các tệp này có cùng bộ không?");
+ $("language").textContent=vi?"English":"Tiếng Việt";
+ $("language").lang=vi?"en":"vi";
+ $("choose").textContent=tr("Choose files","Chọn tệp");
+ $("clear").textContent=tr("Clear all","Xóa danh sách");
+ $("clear").hidden=!entries.length;
+ $("lead").textContent=tr("Choose your original card ZIP and U-Boot ZIP. The names can be identical across versions, so this page checks the contents.","Chọn tệp ZIP của thẻ và ZIP U-Boot còn nguyên. Các phiên bản có thể dùng cùng tên tệp, nên trang này kiểm tra nội dung.");
+ $("privacy").textContent=tr("Runs on this device. No uploads, disk writes or flashing.","Kiểm tra ngay trên máy. Không tải tệp lên mạng, ghi thẻ hay nạp firmware.");
+ $("limit").textContent=tr("Covers seven public releases through v0.6.0. It cannot read the bootloader installed on a board. Keep custom builds with their original cards.","Hỗ trợ bảy bản công khai đến v0.6.0. Trang này không đọc được U-Boot đã cài trên bo. Hãy giữ thẻ gốc nếu dùng bản tùy chỉnh.");
+ $("guide").textContent=tr("Boot set table","Bảng đối chiếu");
+ $("install").textContent=tr("Installation guide","Hướng dẫn cài đặt");
+ $("install").href="https://github.com/ELGLabs/OmegaPI/blob/main/docs/install"+(vi?".vi":"")+".md";
+ const list=$("rows"),out=$("out");
+ list.replaceChildren();out.replaceChildren();
+ out.className="result";
+ const say=(title,message,tone="")=>{
+   out.append(node("h2",title),node("p",message));
+   if(tone)out.classList.add(tone);
+ };
+ for(const row of entries){
+  const li=node("li","");
+  li.append(node("strong",row.name));
+  let label=tr("Checking…","Đang kiểm tra…");
+  if(row.match)label=row.match.tag+" · "+tr(...names[row.type]);
+  else if(row.failed)label=tr("Could not read this file. Try a recent desktop browser.","Không đọc được tệp này. Hãy thử trình duyệt mới trên máy tính.");
+  else if(row.unknown)label=tr("No exact match in the release list","Không khớp tệp nào trong danh sách phát hành");
+  const drop=node("button",tr("Remove","Bỏ"));
+  drop.type="button";drop.setAttribute("aria-label",drop.textContent+" "+row.name);
+  drop.onclick=()=>{entries.splice(entries.indexOf(row),1);render();$("files").focus();};
+  li.append(node("span",label,row.match?"good":row.failed||row.unknown?"bad":""),drop);
+  list.append(li);
+ }
+ if(!entries.length){
+  say(tr("Start with one file","Bắt đầu với một tệp"),tr("Add up to eight original downloads. You can also identify the boot kit ZIP, monitor-pair.h or the console archive.","Thêm tối đa tám tệp gốc. Bạn cũng có thể kiểm tra ZIP bộ khởi động, monitor-pair.h hoặc gói giao diện."));
+  return;
+ }
+ if(entries.some(r=>r.failed||r.unknown)){
+  say(tr("Check the unrecognized file","Kiểm tra lại tệp chưa nhận diện được"),tr("It may be a custom build, an extracted image or a damaged download. Do not write it based on its name.","Có thể đây là bản tùy chỉnh, tệp đã giải nén hoặc tệp tải lỗi. Đừng ghi thẻ chỉ dựa vào tên tệp."),"bad");return;
+ }
+ if(entries.some(r=>!r.match)){
+  say(tr("Checking SHA-256","Đang kiểm tra SHA-256"),tr("Keep this page open.","Hãy giữ trang này mở."));return;
+ }
+ const boot=entries.filter(r=>r.type!=="app");
+ if(!boot.length){
+  say(tr("Console archive identified","Đã nhận diện gói giao diện"),tr("The console updater checks the installed files. It does not replace the kernel or U-Boot.","Trình cập nhật sẽ kiểm tra ứng dụng đã cài. Kernel và U-Boot được giữ nguyên."));return;
+ }
+ const versions=new Set(boot.map(r=>r.match.tag));
+ if(versions.size>1){
+  say(tr("Different boot sets","Khác bộ khởi động"),tr("Stop here. Choose the card and bootloader from one release. A mismatch can start OpenWrt.","Dừng tại đây. Chọn thẻ và U-Boot cùng một bản phát hành. Ghép sai có thể khiến bo vào OpenWrt."),"bad");return;
+ }
+ const release=boot[0].match;
+ const card=boot.some(r=>r.type==="disk"||r.type==="ram");
+ const monitor=boot.some(r=>r.type==="monitor");
+ if(card&&monitor){
+  say(tr("Card and U-Boot ZIPs match","ZIP thẻ và U-Boot cùng bộ")+" · "+release.tag,
+   tr("This checks the selected files only. Verify your board model and installed U-Boot separately.","Kết quả chỉ áp dụng cho các tệp đã chọn. Hãy kiểm tra riêng mẫu bo và U-Boot đang cài."),"good");
+ }else{
+  say(tr("Identified","Đã nhận diện")+" · "+release.tag,
+   release.tag==="v0.1.0"?tr("This release has no published U-Boot ZIP. Keep the original matching boot set.","Bản này không có ZIP U-Boot công khai. Hãy giữ nguyên bộ khởi động đi cùng."):
+   !card?tr("Add a card ZIP to check the pair.","Thêm ZIP thẻ để kiểm tra cặp tệp."):
+   tr("Add the original U-Boot ZIP to check the pair. A settings file alone cannot verify the bootloader.","Thêm ZIP U-Boot gốc để kiểm tra. Chỉ có tệp thông số thì chưa đủ xác nhận U-Boot."));
+ }
+ out.append(node("p",tr("Boot set","Bộ khởi động")+" "+release.id+" · "+release.size+" B · CRC32 "+release.crc));
+ if(boot.length!==entries.length)out.append(node("p",tr("Console archives are checked separately.","Gói giao diện được kiểm tra riêng.")));
+}
+let queue=Promise.resolve();
+async function inspect(file,row){
+ if(!entries.includes(row))return;
+ const variants=releases.flatMap(release=>Object.entries(release.files).filter(([,v])=>v[0]===file.size).map(([type,v])=>({release,type,hash:v[1]})));
+ try{
+  if(variants.length){
+   const digest=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());
+   const hex=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,"0")).join("");
+   const found=variants.find(x=>x.hash===hex);
+   if(found){row.match=found.release;row.type=found.type;}
+  }
+  row.unknown=!row.match;
+ }catch{row.failed=true;}
+ if(entries.includes(row))render();
+}
+$("files").onchange=e=>{
+ const chosen=Array.from(e.target.files);e.target.value="";
+ if(entries.length+chosen.length>8){
+  $("out").className="result bad";
+  $("out").replaceChildren(node("p",tr("Keep the list to eight files or fewer. Nothing was added.","Chọn tối đa tám tệp. Chưa thêm tệp nào.")));
+  return;
+ }
+ for(const f of chosen){
+  const row={name:f.name};entries.push(row);
+  queue=queue.then(()=>inspect(f,row));
+ }
+ render();
+};
+$("language").onclick=()=>{vi=!vi;render();};
+$("clear").onclick=()=>{entries.length=0;render();$("files").focus();};
+render();
+</script>
+</body>
+</html>
