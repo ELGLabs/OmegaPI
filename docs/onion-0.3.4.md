@@ -6,6 +6,8 @@ The original test board reported [Onion 0.3.4 build 259](https://github.com/Onio
 
 This is a guide to equivalent tasks. GPIO numbers, devices wired to a bus, memory limits, init scripts, Wi-Fi drivers and package formats matter. Read [the board results](board-results.md) separately from the [emulator and browser tests](build.md#build-graph). A driver or a button alone cannot establish electrical compatibility.
 
+For the development branch, see [what runs on Debian](native.md). It separates application updates, full images and hardware that still needs testing.
+
 ## Start here
 
 | Onion guide | On OmegaPI |

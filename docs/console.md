@@ -153,6 +153,10 @@ If you changed the access point address, run `python3 -IB scripts/console_update
 
 ### Development build checks
 
+<img src="images/setup-phone-en.png" width="215" alt="Android setup guide with Wi-Fi, Dock and storage shortcuts">
+
+[Phone walkthrough in Vietnamese](install.vi.md#dùng-web-trên-điện-thoại) · [Onion firmware equivalents](native.md)
+
 Choose **Setup** to check the selected Dock, storage mode and Wi-Fi. **Finish setup** hides this shortcut. Reopen it in **Settings → Open setup guide** at any time. Selecting a Dock opens GPIO Tool and never drives a pin by itself.
 
 If the saved app list is unreadable, the launcher opens with the bundled apps. Choose **Manage apps → Reset app list** to keep a copy of the old list and create a fresh one. Your documents stay in the workspace.

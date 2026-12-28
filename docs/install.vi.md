@@ -1,17 +1,33 @@
 # Cài Debian cho Onion Omega2+ và Omega2S+
 
-**Bo đã chạy Debian ổn định?** Giữ thẻ đang dùng và [cập nhật riêng giao diện](console.md#update-a-persistent-card). Chỉ làm các bước dưới nếu bạn muốn cài lên thẻ dự phòng.
+**Bo đã chạy Debian ổn định?** Giữ thẻ đang dùng và [cập nhật riêng giao diện](#nếu-bo-đã-có-debian). Nếu cài lần đầu, chuyển đến [Chuẩn bị thẻ](#chuẩn-bị-thẻ). Nếu đã đăng nhập được, xem [hướng dẫn trên điện thoại](#dùng-web-trên-điện-thoại).
 
 ## Nếu bo đã có Debian
 
 Muốn cập nhật riêng web và các lệnh trên bo đang lưu dữ liệu vào thẻ, hãy giữ nguyên thẻ và U-Boot. Chuẩn bị ít nhất 48 MiB trống trên bo.
 
-1. [Tải bộ công cụ](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip) và giải nén. Đặt hai tệp `OmegaPI-console.tar.xz` và `SHA256SUMS` cùng bản dựng đáng tin cậy vào cạnh **Update OmegaPI.command**. Bản công khai v0.6.0 dành cho thẻ cũ hơn. Để thử bản đang phát triển trên thẻ v0.6.0, dùng hai tệp trong cùng gói **OmegaPI-boot-kit** của lần build thành công.
+1. Để thử bản phát triển, mở một lần [build thành công](https://github.com/ELGLabs/OmegaPI/actions/workflows/rootfs.yml) có **OmegaPI-update.zip**. Đăng nhập GitHub, kéo xuống **Artifacts**, tải **OmegaPI-boot-kit** và giải nén. Đối chiếu SHA-256 của **OmegaPI-update.zip** với trang build rồi giải nén tệp này. Mở thư mục **OmegaPI-update**. Giữ nguyên các tệp bên trong. [Cách dùng với bản cũ](console.md#use-the-mac-updater).
 2. Kết nối Wi-Fi Omega trên Mac. Nếu đây là lần đầu dùng SSH, hãy [đăng nhập](#đăng-nhập-lần-đầu) và đối chiếu dấu vân tay khóa qua UART trước. Công cụ sẽ dừng nếu máy chưa nhận biết khóa của bo hoặc khóa đã thay đổi.
 3. Mở **Update OmegaPI.command** rồi chọn **1** để kiểm tra. Khi SSH hỏi, nhập mật khẩu hiện tại của bo. Chờ `OMEGAPI-CONSOLE-CHECK-OK`.
 4. Lưu công việc trên web. Mở lại công cụ, chọn **2** và gõ `UPDATE`. Giữ nguồn đến khi thấy `OMEGAPI-CONSOLE-INSTALLED`. Đăng nhập lại web. Không cần khởi động lại bo.
 
 Giữ lại đúng bộ tệp đã cài. Nếu cần quay lại sau khi thử bản phát triển, mở công cụ, chọn **3** và gõ `RESTORE`. Bản cài cũ chưa có tính năng này. [Xem cách dùng khi đã đổi địa chỉ Wi-Fi](console.md#use-the-mac-updater).
+
+## Dùng web trên điện thoại
+
+Ảnh chụp bản phát triển trên Android giả lập. Tên mạng, địa chỉ và mức sóng trong ảnh là ví dụ. Trên v0.6.0, mở thẳng **Wi-Fi** nếu không thấy hướng dẫn.
+
+<img src="images/setup-phone-vi.png" width="205" alt="Thiết lập Omega có ba mục Wi-Fi, Dock và hệ thống">
+<img src="images/wifi-scan-vi.png" width="205" alt="Nhấn Quét mạng rồi chọn mạng của nhà bạn">
+<img src="images/wifi-apply-vi.png" width="205" alt="Chỉ nhấn Áp dụng khi đã sẵn sàng ngắt kết nối">
+<img src="images/gpio-phone-vi.png" width="205" alt="Tên Dock và hai hàng chân của Arduino Dock 2">
+
+1. Sau khi [đăng nhập lần đầu](#đăng-nhập-lần-đầu), nối điện thoại vào Wi-Fi Omega. Giữ kết nối kể cả khi Android báo không có Internet. Mở [trang quản lý](https://192.168.3.1/OnionOS/) và đối chiếu [chứng chỉ của bo](console.md#sign-in). Đăng nhập với mật khẩu Debian bạn đã đặt.
+2. Vào **Thiết lập Wi-Fi → Quét mạng**. Chọn mạng 2,4 GHz của nhà bạn và nhập mật khẩu của mạng đó. Để trống BSSID nếu muốn bo tự chọn giữa các điểm phát cùng tên.
+3. **Lưu** giữ cấu hình để dùng sau. **Áp dụng** ngắt Wi-Fi, SSH và web trong lúc bo kết nối lại. Lưu công việc trước, sau đó nối lại Wi-Fi Omega. Kiểm tra mục **Chia sẻ Internet** và thử mở một trang bên ngoài khi đã tắt dữ liệu di động. Nhớ bật lại dữ liệu di động sau khi thử.
+4. Trong **Chân GPIO**, đối chiếu kiểu Dock với tên in trên bo. Chạm vào chân để xem chức năng. Chỉ đổi chế độ hoặc bật đầu ra sau khi kiểm tra mạch. [Xem sơ đồ từng Dock](docks.md).
+
+Nếu quét được mạng nhưng không vào Internet, kiểm tra xem điện thoại còn mở được trang quản lý không. Chạy `onion doctor` trên bản phát triển để xem trạng thái bộ định tuyến và chia sẻ mạng. Nếu sóng yếu, tắt nguồn trước khi kiểm tra ăng-ten.
 
 ## Chuẩn bị thẻ
 

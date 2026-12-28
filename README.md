@@ -26,6 +26,6 @@ Open **GPIO Tool** and choose the Dock printed on your board. [Pinouts and examp
 
 ## Documentation
 
-[Onion 0.3.4 guide](docs/onion-0.3.4.md) · [Build](docs/build.md) · [Serial boot](docs/boot.md) · [Hardware](docs/peripherals.md) · [Storage](docs/persistent-root.md) · [Board tests](docs/board-results.md)
+[OnionOS on Debian](docs/native.md) · [0.3.4 guide](docs/onion-0.3.4.md) · [Build](docs/build.md) · [Serial boot](docs/boot.md) · [Hardware](docs/peripherals.md) · [Storage](docs/persistent-root.md) · [Board tests](docs/board-results.md)
 
 [GPL-2.0-only](LICENSE) · [Third-party notices](THIRD_PARTY.md)
