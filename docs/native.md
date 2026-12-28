@@ -43,4 +43,6 @@ These links identify the upstream code used to compare behavior. The firmware ba
 
 ## What still needs a bench test
 
+[Download the offline board checklist](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/board-check.html). Open the file in a browser, choose your installation type and record the checks you perform yourself. Save the text report before leaving. It contains no passwords, logs, network names or board identifiers.
+
 [Automated tests](build.md#build-graph) use MIPS guests, virtual radios, simulated GPIO and an AVR model. They can detect a broken command, a lost login or a change that fails to persist. Only a physical setup can establish RF range, voltage, timing and compatibility with the actual peripheral. Check the [board results](board-results.md) for the exact hardware and software combinations tested.

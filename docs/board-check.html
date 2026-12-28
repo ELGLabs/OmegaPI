@@ -1,0 +1,243 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-2.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>OmegaPI · Board check</title>
+<style>
+:root{font:500 1rem/1.55 system-ui,sans-serif;color:#231d44;background:#faf9ff;--violet:#5739c8;--ink:#211946;--muted:#595374;--line:#dcd8e9}
+*{box-sizing:border-box}
+body,h1,h2,p,ul,fieldset,legend{margin:0;padding:0}
+button,select{color:inherit;font:inherit}
+header{background:var(--ink);color:white}
+.wrap{max-width:1000px;padding:0 28px;margin:auto}
+header .wrap,header strong,.bar,.summary{display:flex;align-items:center;gap:10px}
+header .wrap{min-height:72px;justify-content:space-between}
+header strong{font-size:1.35rem;letter-spacing:-.025em}
+svg{width:33px;height:33px}
+button,select,.option{border-radius:9px;border:1px solid #b9b2ce;background:white;min-height:46px}
+button,select{padding:9px 15px;cursor:pointer}
+button,.option{font-weight:650}
+#lang{background:transparent;color:#fff;border-color:#aea2ce}
+#lang:hover{background:#483c73}
+main{padding-block:36px 52px}
+h1{font-size:clamp(1.8rem,4vw,2.55rem);letter-spacing:-.035em;line-height:1.18}
+h2{font-size:1.03rem;letter-spacing:.01em;color:var(--violet);margin:24px 0 0}
+p{color:var(--muted);max-width:69ch;margin-top:10px;overflow-wrap:anywhere}
+#lead{font-size:1.05rem;margin-top:13px}
+#layout{display:grid;grid-template-columns:250px minmax(0,1fr);gap:48px;margin-top:28px}
+aside{align-self:start;position:sticky;top:18px;border-top:3px solid var(--violet);padding-top:14px}
+#tasks h2:first-child{margin:0}
+.picker{display:block;margin:15px 0 6px;font-weight:650}
+select{width:100%;min-width:0;max-width:100%;text-overflow:ellipsis;padding-right:6px}
+.summary{margin-top:21px;flex-wrap:wrap;justify-content:space-between;gap:6px}
+progress{appearance:none;display:block;width:100%;height:9px;border:0;border-radius:12px;background:#ded8ef;accent-color:var(--violet);margin-top:8px;overflow:hidden}
+progress::-webkit-progress-bar{background:#ded8ef}
+progress::-webkit-progress-value{background:var(--violet)}
+progress::-moz-progress-bar{background:var(--violet)}
+#count{font-variant-numeric:tabular-nums}
+#total,#notice,#privacy{font-size:.92rem}
+.save{margin-top:22px;width:100%;background:var(--violet);color:white;border:1px solid var(--violet)}
+.save:hover{background:#4226ae}
+#finish{display:none}
+fieldset{min-width:0;border:0;border-bottom:1px solid var(--line);padding:0 0 21px;margin-top:19px}
+legend{display:block;width:100%;font-weight:720;line-height:1.35;letter-spacing:-.008em;font-size:1.12rem}
+fieldset p{margin-top:6px}
+.bar{margin-top:14px;flex-wrap:wrap}
+.option{display:flex;align-items:center;justify-content:center;gap:8px;line-height:1.2;cursor:pointer;padding:9px 15px;color:var(--muted)}
+input{margin:0;accent-color:currentColor;width:17px;height:17px;flex:none}
+input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #8467d8;outline-offset:3px}
+.option:hover{border-color:var(--violet)}
+.option:has(:checked){background:#ede9ff;color:#452990;border-color:#6b51b7}
+.good:has(:checked){background:#e3f6ee;color:#04553f;border-color:#167052}
+.bad:has(:checked){background:#ffe7eb;color:#972349;border-color:#9f1e46}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#efecf9;padding:10px 14px;border-radius:8px;font:500 .93rem/1.55 ui-monospace,monospace;margin:10px 0}
+#notice{color:var(--ink)}
+#total{margin:12px 0 0}
+[hidden]{display:none!important}
+@media(max-width:749px){
+.wrap{padding-inline:18px}
+header .wrap{min-height:64px}
+main{padding-top:25px}
+#layout{display:flex;flex-direction:column;gap:24px;margin-top:22px}
+aside{position:static;width:100%;padding-top:12px}
+#tasks{width:100%}
+.bar{gap:7px}
+.option{padding:8px 11px}
+.save{margin-top:14px}
+#finish{display:block}
+}
+@media(max-width:400px){.bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.option{padding-inline:5px}.bar label:last-child{grid-column:1/-1}}
+@media print{header,button,#privacy,#notice{display:none}#layout{display:block}aside{position:static}
+fieldset{break-inside:avoid}.option:not(:has(:checked)){display:none}main{padding:0}}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap">
+<strong><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M6 39h12v-6a15 15 0 1 1 12 0v6h12" stroke="#ffbddc" stroke-width="6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="24" cy="20" r="4.5" fill="white"/></svg> OmegaPI</strong>
+<button id="lang" type="button">Tiếng Việt</button>
+</div>
+</header>
+<div class="wrap">
+<main>
+<h1 id="title">Board check</h1>
+<p id="lead"></p>
+<div id="layout">
+<aside>
+<label class="picker" for="mode" id="pick"></label>
+<select id="mode"></select>
+<div class="summary"><strong id="caption"></strong><span id="count"></span></div>
+<progress id="meter" aria-labelledby="caption" max="1" value="0"></progress>
+<p id="total" role="status"></p>
+<button class="save" id="export" type="button"></button>
+<p id="notice" role="status"></p>
+<p id="privacy"></p>
+</aside>
+<div id="tasks"></div>
+</div>
+<div id="finish">
+<p id="score"></p>
+<button class="save" id="saveBottom" type="button"></button>
+<p id="noticeBottom" role="status"></p>
+</div>
+<noscript>Enable JavaScript in this offline file to record test results.</noscript>
+</main>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let vi=location.hash==="#vi"||(!location.hash&&navigator.language.startsWith("vi"));
+const tr=(a,b)=>vi?b:a;
+const modes=[
+ ["App update","Cập nhật ứng dụng"],
+ ["Persistent card","Thẻ lưu dữ liệu"],
+ ["RAM trial","Chạy tạm trong RAM"]
+];
+const answers=[
+ ["Passed","Đạt","good"],["Issue","Có lỗi","bad"],["Skip","Bỏ qua","skip"]
+];
+const sections=[
+ ["On the Omega","Trên bo Omega"],
+ ["On your phone","Trên điện thoại"],
+ ["Hardware and network","Phần cứng và mạng"]
+];
+const items=[
+ ["boot",0,"Debian is running","Debian đang chạy",
+  "In a trusted terminal on the Omega, look for Debian 12, mipsel and /usr/sbin/init. Run one line at a time.",
+  "Trong Terminal đã đăng nhập trên bo, gõ từng dòng. Tìm Debian 12, mipsel và /usr/sbin/init.",
+  "cat /etc/debian_version\ndpkg --print-architecture\nreadlink /proc/1/exe"],
+ ["storage",0,"Check where changes go","Kiểm tra nơi lưu dữ liệu",
+  "Look for Debian ext4 persistent root. Stop before updating if you see tmpfs upper.",
+  "Tìm dòng Debian ext4 persistent root. Nếu thấy tmpfs upper, dừng trước khi cập nhật.",
+  "cat /run/omega-origin"],
+ ["preview",0,"Preview the update","Kiểm tra trước khi cài",
+  "If you already installed the update, skip this step. Otherwise choose 1 in the Mac updater. Wait for OMEGAPI-CONSOLE-CHECK-OK. Stop on any error. Save open work before installing.",
+  "Nếu đã cài, bỏ qua mục này. Nếu chưa, chọn 1 trong công cụ cập nhật trên Mac và chờ OMEGAPI-CONSOLE-CHECK-OK. Gặp lỗi thì dừng. Lưu công việc trước khi cài."],
+ ["health",0,"Check the web service","Kiểm tra web",
+  "Run these after installation. Look for a running console and verified files. The development build also has onion doctor.",
+  "Sau khi cài, chạy hai lệnh dưới. Kiểm tra xem web đã chạy và các tệp có hợp lệ không. Bản phát triển có thêm lệnh onion doctor.",
+  "omega-web status\nconsole-install-tool --check"],
+ ["web",1,"Open the console","Mở giao diện",
+  "Stay on the Omega Wi-Fi even if it has no Internet. Check the certificate against omega-web fingerprint. Open the board's HTTPS page. Sign in using your current Debian password.",
+  "Giữ Wi-Fi Omega dù chưa có Internet. Kiểm tra chứng chỉ bằng omega-web fingerprint. Mở trang HTTPS của bo rồi đăng nhập bằng mật khẩu Debian hiện tại."],
+ ["scan",1,"Scan twice","Quét mạng hai lần",
+  "Open Wi-Fi, scan for a known 2.4 GHz network and repeat. Check that you can reopen System. Leave the saved network alone for this test.",
+  "Mở Wi-Fi và quét hai lần để tìm mạng 2,4 GHz bạn biết. Mở lại Hệ thống. Giữ nguyên cấu hình mạng trong lúc thử."],
+ ["files",1,"Keep your work","Kiểm tra tệp và Terminal",
+  "Open a file you recognize in Files & Editor without editing it. In Terminal, sign in, run pwd and type exit. Skip any part you cannot verify.",
+  "Mở tệp bạn biết trong ứng dụng quản lý tệp, không cần chỉnh sửa. Đăng nhập Terminal, gõ pwd rồi exit. Bỏ qua nếu chưa kiểm tra được."],
+ ["mobile",1,"Rotate the screen","Xoay màn hình",
+  "Check portrait and landscape. Open Settings and switch between English and Vietnamese after saving your work. Buttons should stay reachable.",
+  "Thử cả chiều dọc và ngang. Lưu công việc rồi mở Cài đặt, chuyển giữa tiếng Việt và tiếng Anh. Kiểm tra xem có nút nào bị che không."],
+ ["dock",2,"Compare the Dock","Đối chiếu Dock",
+  "Check the printed Dock name against the selected GPIO Tool profile and the command output. Review shared pins without driving them, changing modes or resetting an Arduino.",
+  "So tên in trên Dock với hồ sơ trong Chân GPIO và kết quả lệnh. Chỉ xem các chân dùng chung. Giữ nguyên chế độ chân, đầu ra và chương trình Arduino.",
+  "omega dock info\nomega2-ctrl gpiomux get"],
+ ["router",2,"Check sharing if configured","Kiểm tra chia sẻ mạng nếu đã bật",
+  "With mobile data off, open the local console and an external page while still on the Omega Wi-Fi. Turn mobile data back on afterwards. Skip if you have no upstream router.",
+  "Tạm tắt dữ liệu di động, giữ kết nối Wi-Fi Omega và thử cả trang quản lý lẫn một trang Internet. Bật lại dữ liệu di động. Bỏ qua nếu chưa kết nối router."],
+ ["ssh",2,"Reconnect over SSH","Kết nối lại SSH",
+  "From a computer already paired with this Omega, reconnect over SSH. Stop if the host key has changed. Check the fingerprint by UART before accepting a new key.",
+  "Dùng máy tính đã kết nối với bo để vào lại SSH. Nếu khóa thay đổi, dừng và đối chiếu dấu vân tay qua UART trước khi chấp nhận khóa mới."],
+ ["memory",2,"Check compressed swap","Kiểm tra bộ nhớ nén",
+  "On the development image, a clean boot normally shows /dev/zram0 with 32 MiB. Skip if you use an older kernel, disabled zram or configured other swap.",
+  "Ảnh phát triển mới thường có /dev/zram0 dung lượng 32 MiB. Bỏ qua nếu dùng kernel cũ, đã tắt zram hoặc đang dùng swap khác.",
+  "swapon --show"]
+];
+const marks=[{}, {}, {}];
+let mode=0;
+function rows(){
+ return items.filter(([id])=>id==="preview"?mode===0:id==="memory"?mode!==0:true);
+}
+function el(tag,value,cls=""){
+ const n=document.createElement(tag);n.textContent=value;if(cls)n.className=cls;return n;
+}
+function update(){
+ const value=marks[mode],list=rows();
+ const totals=answers.map((_,i)=>list.filter(([id])=>value[id]===i).length);
+ const done=totals.reduce((a,b)=>a+b,0);
+ $("count").textContent=done+" / "+list.length;
+ $("meter").max=list.length;$("meter").value=done;
+ $("total").textContent=answers.map((x,i)=>tr(...x)+" "+totals[i]).join(" · ");
+ $("score").textContent=$("count").textContent+" · "+$("total").textContent;
+ $("notice").textContent="";
+ $("noticeBottom").textContent="";
+}
+function render(){
+ document.documentElement.lang=vi?"vi":"en";
+ $("lang").textContent=vi?"English":"Tiếng Việt";$("lang").lang=vi?"en":"vi";
+ $("title").textContent=tr("Check your Omega","Kiểm tra bo Omega");
+ document.title="OmegaPI · "+$("title").textContent;
+ $("lead").textContent=tr("Use this checklist beside a 128 MiB Omega2+ or Omega2S+. Run the commands yourself on the board. This page never connects to the Omega.","Dùng phiếu này bên cạnh Omega2+ hoặc Omega2S+ 128 MiB. Bạn tự chạy các lệnh trên bo. Trang này không kết nối với bo.");
+ $("pick").textContent=tr("What are you testing?","Bạn đang thử gì?");
+ $("mode").replaceChildren(...modes.map((x,i)=>new Option(tr(...x),i,false,i===mode)));
+ $("caption").textContent=tr("Reviewed","Đã xem");
+ $("export").textContent=tr("Save report (.txt)","Lưu kết quả (.txt)");
+ $("saveBottom").textContent=$("export").textContent;
+ $("privacy").textContent=tr("No uploads. Save before closing or refreshing. The report contains only the selected mode, checks and your answers.","Không tải lên mạng. Lưu trước khi đóng hoặc tải lại trang. Báo cáo chỉ có chế độ thử, tên mục và lựa chọn của bạn.");
+ const tasks=$("tasks");tasks.replaceChildren();
+ let current=-1;
+ for(const [id,section,en,vn,detail,info,command] of rows()){
+  if(section!==current){current=section;tasks.append(el("h2",tr(...sections[section])));}
+  const field=el("fieldset","");field.id=id;
+  field.append(el("legend",tr(en,vn)));
+  const note=el("p",id==="storage"&&mode===2?
+   tr("Look for tmpfs upper. Changes in this session disappear on reboot. Save any important work elsewhere.","Tìm dòng tmpfs upper. Mọi thay đổi trong phiên sẽ mất khi khởi động lại. Hãy lưu công việc ở nơi khác."):tr(detail,info));
+  field.append(note);
+  if(command)field.append(el("pre",command));
+  const bar=el("div","","bar");
+  for(const [i,text] of answers.entries()){
+   const label=el("label","","option "+text[2]),input=el("input","");
+   input.type="radio";input.name=id;input.checked=marks[mode][id]===i;
+   input.onchange=()=>{marks[mode][id]=i;update();};
+   label.append(input,el("span",tr(...text)));bar.append(label);
+  }
+  field.append(bar);tasks.append(field);
+ }
+ update();
+}
+function saveReport(){
+ const lines=["OmegaPI · "+tr(...modes[mode]),$("total").textContent,""];
+ for(const [id,,en,vn] of rows()){
+  const a=answers[marks[mode][id]];
+  lines.push("["+(a?tr(...a):tr("Not checked","Chưa thử"))+"] "+tr(en,vn));
+ }
+ const href=URL.createObjectURL(new Blob([lines.join("\n")+"\n"],{type:"text/plain;charset=utf-8"}));
+ const link=document.createElement("a");link.href=href;link.download="OmegaPI-"+["update","persistent","ram"][mode]+".txt";
+ document.body.append(link);link.click();link.remove();
+ setTimeout(()=>URL.revokeObjectURL(href),30000);
+ $("notice").textContent=tr("Look in Downloads for ","Tìm trong mục tải xuống tệp ")+link.download;
+ $("noticeBottom").textContent=$("notice").textContent;
+}
+$("export").onclick=saveReport;
+$("saveBottom").onclick=saveReport;
+$("mode").onchange=e=>{mode=Number(e.target.value);render();};
+$("lang").onclick=()=>{vi=!vi;render();};
+render();
+</script>
+</body>
+</html>

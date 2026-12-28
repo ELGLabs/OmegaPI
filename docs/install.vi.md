@@ -15,6 +15,8 @@ Giữ lại đúng bộ tệp đã cài. Nếu cần quay lại sau khi thử b�
 
 ## Dùng web trên điện thoại
 
+[Tải phiếu kiểm tra bo](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/board-check.html). Mở tệp trong trình duyệt và chọn **Tiếng Việt**. Chọn đúng kiểu cài, đánh dấu kết quả và lưu tệp văn bản trước khi đóng trang. Phiếu không kết nối tới bo.
+
 Ảnh chụp bản phát triển trên Android giả lập. Tên mạng, địa chỉ và mức sóng trong ảnh là ví dụ. Trên v0.6.0, mở thẳng **Wi-Fi** nếu không thấy hướng dẫn.
 
 <img src="images/setup-phone-vi.png" width="205" alt="Thiết lập Omega có ba mục Wi-Fi, Dock và hệ thống">
