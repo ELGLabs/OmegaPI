@@ -57,10 +57,16 @@ listener 1883 127.0.0.1
 allow_anonymous true
 MQTT
 # The Bookworm init script creates a root-owned pidfile before Mosquitto
-# drops privileges. Have the broker write its own pidfile in /run instead.
+# drops privileges. Let the broker write its own pidfile in /run. Debian
+# requires another process match when a non-root user owns the pidfile.
+# Match the executable and service account on stop, reload and both restarts.
 sed -i -e '/^  start)/a\    install -d -m755 -o mosquitto -g mosquitto /run/mosquitto' \
-    -e 's/--make-pidfile //g' etc/init.d/mosquitto
+    -e 's/--make-pidfile //g' \
+    -e '/start-stop-daemon --stop /s/--stop /--stop --exec "${DAEMON}" --user mosquitto /' \
+    etc/init.d/mosquitto
 grep -q 'install -d .* /run/mosquitto' etc/init.d/mosquitto
+test "$(grep -c 'start-stop-daemon --stop --exec "${DAEMON}" --user mosquitto .*--pidfile' etc/init.d/mosquitto)" -eq 4
+sh -n etc/init.d/mosquitto
 install -m644 /work/src/sshd_config etc/ssh/sshd_config
 # The Debian postinst ran inside the disposable bootstrap VM. Never ship
 # keys or random state from that machine, including its public host keys.

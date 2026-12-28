@@ -58,6 +58,27 @@ def run():
                 raise RuntimeError(f"Missing boot evidence: {marker!r}")
         print("MIPS smoke test passed: Bookworm, mipsel, SysV PID 1, read-only carrier.")
         login(expect, send)
+        # Only exercise service management here, on the disposable guest.
+        # Keep the on-board omega-selftest safe for existing MQTT connections.
+        send(
+            b"mqtt_ready() { for i in $(seq 1 30); do "
+            b"mosquitto_pub -h 127.0.0.1 -t omegapi/ready -n 2>/dev/null "
+            b"&& return 0; sleep 1; done; return 1; }"
+        )
+        send(
+            b"mqtt_stopped() { for i in $(seq 1 15); do "
+            b"pidof mosquitto >/dev/null || return 0; sleep 1; done; return 1; }"
+        )
+        for action in (b"reload", b"restart", b"try-restart", b"stop", b"start"):
+            check = b"mqtt_stopped" if action == b"stop" else b"mqtt_ready"
+            send(
+                b"/etc/init.d/mosquitto " + action + b" && " + check
+                + b" && echo MQTT-" + action + b"-'OK' || echo USERSPACE-'FAILED'"
+            )
+            expect(b"MQTT-" + action + b"-OK")
+        print("MQTT reload, restart, try-restart, stop and start passed.")
+        # Give the Python and hardware checks their own budget on slow hosts.
+        deadline = time.monotonic() + 330
         send(b"omega-selftest || echo USERSPACE-'FAILED'")
         expect(b"OMEGAPI-USERSPACE-OK")
         print("Bookworm first login, hardware tools and Python bindings passed.")
