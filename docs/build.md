@@ -30,7 +30,7 @@ ls "$dest/Onion-Console/omegapi/dist"
 The full build also produces [OmegaPI-console.tar.xz](console.md#update-a-persistent-card)
 from the same application files and Debian packages. Its installer recognizes the stock application files
 on v0.3.0, v0.4.1, v0.4.2, v0.5.0 and v0.6.0 Persistent cards. It leaves the kernel and bootloader in place.
-The current [development updater](update.md) also checks a second install and offers rollback to the previous application files.
+The [v0.7.0 updater](update.md) also checks a second install and offers rollback to the previous application files.
 
 For layout and interaction checks, follow the [Chromium test instructions](https://github.com/ELGLabs/Onion-Console/tree/OmegaPI/omegapi#browser-checks). The Actions workflow runs these checks separately in Chrome on Ubuntu with a loopback HTTPS fixture and an echo terminal. It covers the VI and EN layouts, app switching, dropped requests and Android keyboard events. Separate Android 16 emulator checks with Chrome and WebView 133 exercised login, rotation, scrolling, a sample Wi-Fi scan, terminal input and a multiline file save. These browser tests use simulated devices. The MIPS tests below exercise Debian and the actual web service.
 
@@ -160,12 +160,16 @@ Only the release tag changes in the download URL. Each release uses the same fil
 | `OmegaPI-boot-kit.zip` | Kernel, root filesystem and transfer tools |
 | `OmegaPI-uboot.zip` | Paired U-Boot, diagnostic and corresponding source, starting in v0.2.0 |
 | `OmegaPI-sources.zip` | Corresponding sources and build instructions |
+| `OmegaPI-start.zip` | Mac UART launcher with the exact release digests and an offline setup guide |
+| `setup.html` | Offline guide for the two published card archives |
+| `OmegaPI-update.zip` | Standalone Mac and Linux application updater, starting in v0.7.0 |
+| `OmegaPI-console.tar.xz` | Application package for a manual update |
 
 Keep each release in its own directory. Check `SHA256SUMS` for the downloads and `IMAGES.sha256` for the extracted images. The version identifiers inside the ext4 filesystem and `monitor-pair.h` still select the matching boot files.
 
 ### For maintainers
 
-Push a signed annotated version tag such as `v0.6.0` on a reviewed commit to start [Release U-Boot and Debian 12](../.github/workflows/release.yml). For new versions the workflow calls the complete Debian build, downloads that run's artifacts and checks their revisions and hashes. It stages a draft, compares the GitHub asset digests with the SHA-256 manifest and publishes only when they match. A manual run of the release workflow on `main` with both inputs blank rebuilds the cards and bootloader for the original hardware pair without publishing. Use the build workflow for a fresh set. Ordinary branch pushes do not create releases.
+Push a signed annotated version tag such as `v0.7.0` on a reviewed commit to start [Release U-Boot and Debian 12](../.github/workflows/release.yml). For new versions the workflow calls the complete Debian build, downloads that run's artifacts and checks their revisions and hashes. It stages a draft, compares the GitHub asset digests with the SHA-256 manifest and publishes only when they match. A manual run of the release workflow on `main` with both inputs blank rebuilds the cards and bootloader for the original hardware pair without publishing. Use the build workflow for a fresh set. Ordinary branch pushes do not create releases.
 
 If a release runner times out after the same commit has already passed the full build, open **Actions → Release U-Boot and Debian 12 → Run workflow** on `main`. To publish, fill in **both** the existing signed tag and the numeric ID from the successful main push build URL. This path requires a GitHub-verified annotated tag and commit, the original repository, the same commit SHA and all four unexpired artifacts from that one run. The workflow checks the artifact digests and executes the tagged revision's release checks. It refuses to replace a published release. The original v0.1.0 pair is excluded.
 
@@ -178,7 +182,7 @@ GitHub can [require workflow write permission](https://docs.github.com/en/rest/r
 
 ```sh
 set -eu
-tag=v0.6.0  # Replace with the pending tag
+tag=v0.7.0  # Replace with the pending tag
 dir=$(mktemp -d)
 git verify-tag "$tag"
 sha=$(git rev-parse "$tag^{commit}")

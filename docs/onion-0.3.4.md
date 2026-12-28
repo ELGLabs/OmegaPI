@@ -1,12 +1,12 @@
 # From Onion firmware 0.3.4 to OmegaPI
 
-Start with the [installation guide](install.md), [web console](console.md) or [hardware commands](peripherals.md). This page translates the 125 entries in the [original Omega2 guide](https://docs.onion.io/omega2-docs/index.html) to [OmegaPI v0.6.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0). The [v0.4.2 manual](https://github.com/ELGLabs/OmegaPI/blob/v0.4.2/docs/console.md) covers the earlier release.
+Start with the [installation guide](install.md), [web console](console.md) or [hardware commands](peripherals.md). This page translates the 125 entries in the [original Omega2 guide](https://docs.onion.io/omega2-docs/index.html) to [OmegaPI v0.7.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.7.0). The [v0.4.2 manual](https://github.com/ELGLabs/OmegaPI/blob/v0.4.2/docs/console.md) covers the earlier release.
 
 The original test board reported [Onion 0.3.4 build 259](https://github.com/OnionIoT/source/blob/8c8c87ef8f1c584543ae69396a958e9c365b5d90/build_info.json). The [v0.3.4 tag](https://github.com/OnionIoT/source/blob/v0.3.4/build_info.json) points to build 257. The [changes through build 259](https://github.com/OnionIoT/source/compare/v0.3.4...8c8c87ef8f1c584543ae69396a958e9c365b5d90) adjust the Pro flash layout and build metadata. Both have the same [.config.O2 profile](https://github.com/OnionIoT/source/blob/8c8c87ef8f1c584543ae69396a958e9c365b5d90/.config.O2). It distinguishes bundled packages (`=y`) from options available to build (`=m`). The [changelog](https://github.com/OnionIoT/source/blob/v0.3.4/CHANGELOG.md) records the move to OnionOS in 0.2.1. Several pages in the same guide describe the older Console. OmegaPI combines the useful parts of both desktops on **Debian 12 mipsel and Linux 7.4**.
 
 This is a guide to equivalent tasks. GPIO numbers, devices wired to a bus, memory limits, init scripts, Wi-Fi drivers and package formats matter. Read [the board results](board-results.md) separately from the [emulator and browser tests](build.md#build-graph). A driver or a button alone cannot establish electrical compatibility.
 
-For the development branch, see [what runs on Debian](native.md). It separates application updates, full images and hardware that still needs testing.
+For v0.7.0, see [what runs on Debian](native.md). It separates application updates, full images and hardware that still needs testing.
 
 ## Start here
 
@@ -152,16 +152,16 @@ wifi reload
 | Writable field | Values |
 | --- | --- |
 | `system.@system[0].hostname` | One DNS label, up to 63 characters |
-| `system.@system[0].zonename` | An IANA zone from `onion time list` on the development branch |
+| `system.@system[0].zonename` | An IANA zone from `onion time list` |
 | `system.ntp.enabled` | `0` or `1` on a full image. Changes both the running client and the SysV startup setting. The bundled service is a client only. |
 | `system.@led[0].trigger` | `default-on`, `none`, `heartbeat`, `timer` |
 | `network.wlan.ipaddr` | `192.168.N.1`, with N from 0 to 255 |
 | `wireless.ap.hidden` or `wireless.@wifi-iface[0].hidden` | `0` or `1` |
 | `wireless.radio0.channel` | 1–11 when offline. The router controls the channel when joined. |
 | `wireless.sta.disabled` | `0` or `1` for the entire saved station list |
-| `wireless.radio0.disabled` | `1` suppresses both AP and station. On the development branch, applying this to a running AP requires `omega wifi reload --allow-ap-stop` from UART. Use UART to set it back to `0`, commit and reload. |
+| `wireless.radio0.disabled` | `1` suppresses both AP and station. On v0.7.0, applying this to a running AP requires `omega wifi reload --allow-ap-stop` from UART. Use UART to set it back to `0`, commit and reload. |
 
-### Local Onion calls on the development branch
+### Local Onion calls
 
 Onion Wi-Fi scripts can enumerate saved stations starting at `uci get 'wireless.@wifi-config[0].ssid'`. Each entry exposes the SSID, encryption, disabled flag and optional BSSID. Use `wireless.client` or `wireless.@wifi-iface[1]` for the preferred enabled station. The active connection may differ. Check `wifi status` to see which router is in use. Passphrases and keys are omitted. The radio aliases `wireless.ra0` and `wireless.radio0` refer to the same device.
 
@@ -186,7 +186,7 @@ On a free GPIO, `set-direction` accepts `input` or `output` in `params.value`. O
 
 ### Read the current radio state
 
-The development branch supports the [iwinfo status display](https://github.com/openwrt/iwinfo/blob/fddb86425d7ac61b7366a43236647ab7756768cc/iwinfo_cli.c) and the local [devices and info calls](https://github.com/openwrt/rpcd/blob/469d7852316ef692805396d8af744ec43604b842/iwinfo.c). They use Debian's `iw` to report the active channel and association. Missing fields stay absent when the driver has no measurement.
+OmegaPI v0.7.0 supports the [iwinfo status display](https://github.com/openwrt/iwinfo/blob/fddb86425d7ac61b7366a43236647ab7756768cc/iwinfo_cli.c) and the local [devices and info calls](https://github.com/openwrt/rpcd/blob/469d7852316ef692805396d8af744ec43604b842/iwinfo.c). They use Debian's `iw` to report the active channel and association. Missing fields stay absent when the driver has no measurement.
 
 ```sh
 iwinfo ra0 info
@@ -212,7 +212,7 @@ For the [next-start sequence](https://docs.onion.io/omega2-docs/first-time-setup
 
 ## Network time
 
-On the development branch, the original [`onion time sync` command](https://github.com/OnionIoT/Onion-Scripts/blob/924e9240fa9aa873bf2e10cd2e679c2d42c25955/onion.sh) asks the installed Debian chrony client for fresh samples. It keeps your NTP sources and clock adjustment policy. Run `onion -j time status` again after the router comes online. If the clock remains unsynchronized the command exits nonzero. A missing time client on an older card requires the full image or a separate install.
+On v0.7.0, the original [`onion time sync` command](https://github.com/OnionIoT/Onion-Scripts/blob/924e9240fa9aa873bf2e10cd2e679c2d42c25955/onion.sh) asks the installed Debian chrony client for fresh samples. It keeps your NTP sources and clock adjustment policy. Run `onion -j time status` again after the router comes online. If the clock remains unsynchronized the command exits nonzero. A missing time client on an older card requires the full image or a separate install.
 
 Use [Settings](console.md#check-the-time) or `onion -j time status` to check the local clock. On a full image, `uci show system.ntp` shows the startup choice and `enable_server=0`. The Debian client uses its packaged time pool and can accept NTP sources from DHCP. It provides no UDP server. To turn synchronization off on a Persistent card, run the commands below. Use `1` to turn it back on.
 

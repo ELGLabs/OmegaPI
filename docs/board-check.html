@@ -138,8 +138,8 @@ const items=[
   "If you already installed the update, skip this step. Otherwise choose 1 in the Mac updater. Wait for OMEGAPI-CONSOLE-CHECK-OK. Stop on any error. Save open work before installing.",
   "Nếu đã cài, bỏ qua mục này. Nếu chưa, chọn 1 trong công cụ cập nhật trên Mac và chờ OMEGAPI-CONSOLE-CHECK-OK. Gặp lỗi thì dừng. Lưu công việc trước khi cài."],
  ["health",0,"Check the web service","Kiểm tra web",
-  "Run these after installation. Look for a running console and verified files. The development build also has onion doctor.",
-  "Sau khi cài, chạy hai lệnh dưới. Kiểm tra xem web đã chạy và các tệp có hợp lệ không. Bản phát triển có thêm lệnh onion doctor.",
+  "Run these after installation. Look for a running console and verified files. Version 0.7.0 also has onion doctor.",
+  "Sau khi cài, chạy hai lệnh dưới. Kiểm tra xem web đã chạy và các tệp có hợp lệ không. Bản v0.7.0 có thêm lệnh onion doctor.",
   "omega-web status\nconsole-install-tool --check"],
  ["web",1,"Open the console","Mở giao diện",
   "Stay on the Omega Wi-Fi even if it has no Internet. Check the certificate against omega-web fingerprint. Open the board's HTTPS page. Sign in using your current Debian password.",
@@ -164,8 +164,8 @@ const items=[
   "From a computer already paired with this Omega, reconnect over SSH. Stop if the host key has changed. Check the fingerprint by UART before accepting a new key.",
   "Dùng máy tính đã kết nối với bo để vào lại SSH. Nếu khóa thay đổi, dừng và đối chiếu dấu vân tay qua UART trước khi chấp nhận khóa mới."],
  ["memory",2,"Check compressed swap","Kiểm tra bộ nhớ nén",
-  "On the development image, a clean boot normally shows /dev/zram0 with 32 MiB. Skip if you use an older kernel, disabled zram or configured other swap.",
-  "Ảnh phát triển mới thường có /dev/zram0 dung lượng 32 MiB. Bỏ qua nếu dùng kernel cũ, đã tắt zram hoặc đang dùng swap khác.",
+  "On the full v0.7.0 image, a clean boot normally shows /dev/zram0 with 32 MiB. Skip if you use an older kernel, disabled zram or configured other swap.",
+  "Ảnh đầy đủ v0.7.0 thường có /dev/zram0 dung lượng 32 MiB. Bỏ qua nếu dùng kernel cũ, đã tắt zram hoặc đang dùng swap khác.",
   "swapon --show"]
 ];
 const marks=[{}, {}, {}];

@@ -63,7 +63,7 @@ class BundleTests(unittest.TestCase):
             for arg in ([], ["--check"], ["--install"], ["--rollback", "--vi"]):
                 update.main(self.options + arg)
             self.make(restore=False)
-            with self.assertRaisesRegex(ValueError, "development"):
+            with self.assertRaisesRegex(ValueError, "update bundle"):
                 update.main(self.options + ["--rollback"])
         run.assert_not_called()
 

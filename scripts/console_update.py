@@ -15,7 +15,10 @@ from pathlib import Path, PurePosixPath
 
 ARCHIVE = "OmegaPI-console.tar.xz"
 BUNDLE = "OmegaPI-console"
-PUBLIC = "6c56a288060322f9f969732c52ef1acccd3e407cef03d04a64c5de196556864a"
+PUBLIC = {
+    "6c56a288060322f9f969732c52ef1acccd3e407cef03d04a64c5de196556864a": "v0.6.0",
+    "6d6e386b2be8c5a4c8dc8055087e54d1b58469bc350b45baeb55bccc83b17e59": "v0.7.0",
+}
 MIB = 1 << 20
 LINKS = {"omega", "onion", "wifisetup", "omega-compat", "omega-expansion"}
 AP = "192.168.3.1"
@@ -190,8 +193,8 @@ def main(argv=None):
     data, digest, can_restore = verified(folder)
     print("SHA-256 OK", digest)
     print(
-        "OmegaPI v0.6.0"
-        if digest == PUBLIC
+        "OmegaPI " + PUBLIC[digest]
+        if digest in PUBLIC
         else tr(
             "Check this build against its trusted source.",
             "Đối chiếu mã trên với bản tải từ nguồn tin cậy.",
@@ -222,7 +225,7 @@ def main(argv=None):
         args.preview, args.rollback = choice == "1", choice == "3"
     if args.rollback:
         require(
-            can_restore, "Use the development bundle that installed the current console"
+            can_restore, "Use the update bundle that installed the current console"
         )
     if not args.preview:
         print(

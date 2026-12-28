@@ -17,7 +17,7 @@ All PWM Expansion outputs share the frequency set by `-f`. Use `-p` for pulse an
 
 Select [the correct Power Dock](docks.md#power-dock) before lighting the battery LEDs. Use `power-dock -l` on the original Power Dock. The newer `power-dock2 -j` reads voltage only. Add `--indicator` to light its LEDs. GPIO16 and GPIO19 have other roles on Arduino Dock 2.
 
-## Onion expansion commands on the development branch
+## Onion expansion commands
 
 The local `i2c_exp` service accepts the [Onion expansion JSON format](https://github.com/OnionIoT/i2c-exp-driver/tree/0379a6ee3c7fe8ce54e8bf161e8ec7a448fc3572). Run `ubus -v list i2c_exp` to list the methods. `ubus call i2c_exp status` checks the adapter without touching I²C. Only run the examples for hardware you actually connected, with the pins in I²C mode.
 
@@ -35,7 +35,7 @@ ubus call i2c_exp oled-exp '{"command":"set","option":"ic","params":{"write":"He
 
 ## Additional apps
 
-On the development branch, the GPS app and `omega-serial gps` combine matching RMC and GGA samples for a single UTC fix. Available fields include altitude in metres, satellite count, speed in km/h and course in degrees. `ubus call gps info` provides the [Onion ogps](https://github.com/OnionIoT/ogps/tree/9f93b8269519d81f5f874574b5329909cac0315c) string fields and reports missing measurements as empty strings. No GPS daemon runs in the background.
+On v0.7.0, the GPS app and `omega-serial gps` combine matching RMC and GGA samples for a single UTC fix. Available fields include altitude in metres, satellite count, speed in km/h and course in degrees. `ubus call gps info` provides the [Onion ogps](https://github.com/OnionIoT/ogps/tree/9f93b8269519d81f5f874574b5329909cac0315c) string fields and reports missing measurements as empty strings. No GPS daemon runs in the background.
 
 - **Sensor Monitor** plots A0–A3 on the ADC Expansion. Choose the switch address, then select **Start monitoring**. The browser keeps up to 30 samples for CSV export. `adc-exp -j all` reads the four inputs in sequence.
 - **SparkFun Qwiic** supports [BME280](https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bme280-ds002.pdf) temperature, humidity and pressure at 0x76 or 0x77 and the [AMG8833](https://cdn.sparkfun.com/assets/4/1/c/0/1/Grid-EYE_Datasheet.pdf) 8 × 8 temperature grid at 0x68 or 0x69. Check the attached device first. These addresses can also belong to other peripherals. The BME280 may be woken briefly for a reading. Use `qwiic-exp bme280 --address 0x77` or `qwiic-exp amg8833 --address 0x69`. Other modules in the [original catalog](https://github.com/OnionIoT/OOS-App-Sparkfun-Qwiic/tree/1c9d1b919d4bb19c811b77a97954db0a97f7a850) have no controls in this build.
@@ -43,7 +43,7 @@ On the development branch, the GPS app and `omega-serial gps` combine matching R
 - **Serial monitor** reads a sample from a free UART. `omega-serial dock --baud 115200` reads UART1. `omega-serial uart2 --baud 9600` requires the UART2 mux to be in UART mode. A read consumes data. Do not run a second reader.
 - **1-Wire** lists registered DS18B20 sensors in `/sys/bus/w1/devices/`. The new kernel supports attaching a GPIO master at runtime. Older kernels can still read sensors connected to an existing master.
 
-### USB camera settings on the development branch
+### USB camera settings
 
 Use the [Onion command names](https://github.com/OnionIoT/Onion-Scripts/blob/924e9240fa9aa873bf2e10cd2e679c2d42c25955/onion.sh) to set defaults for local V4L2 snapshots. No command here starts an HTTP stream or changes the web login. `setup` resets the preferences to 640×480 and 15 fps.
 

@@ -4,32 +4,31 @@ Debian lives on the **microSD card**. U-Boot is the program on your Omega that d
 
 You need an **Omega2+ or Omega2S+** (128 MiB RAM, 32 MiB flash), a spare microSD card (4 GB or larger), a card reader and a USB serial connection to UART0.
 
-**Prefer a walkthrough?** [Save this small HTML guide](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/setup.html) and open it in your browser. It works in English and Vietnamese. The guide checks the v0.6.0 ZIP on your computer. You choose the target card in Etcher. You can also [follow the Vietnamese instructions](install.vi.md).
+**Prefer a walkthrough?** [Save this small HTML guide](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/setup.html) and open it in your browser. It works in English and Vietnamese. The guide checks the v0.7.0 ZIP on your computer. You choose the target card in Etcher. You can also [follow the Vietnamese instructions](install.vi.md).
 
 | I want to… | Follow these steps |
 | --- | --- |
 | Try Debian with just a Mac and UART | [Prepare the card](#prepare-the-card) → [Start Debian](#try-debian-over-uart) → [Log in](#first-boot) |
 | Start Debian automatically | Try Debian first, then [install U-Boot over Ethernet](#install-u-boot-with-web-recovery). |
-| Update the console on v0.3.0, v0.4.1, v0.4.2 or v0.5.0 Persistent | [Update the existing board](console.md#update-a-persistent-card) without rewriting the card or bootloader. |
-| Try new console features on a v0.6.0 Persistent card | Use the [Mac updater](console.md#use-the-mac-updater) with a verified development bundle. Keep the existing card and bootloader. |
+| Update v0.3.0, v0.4.1, v0.4.2, v0.5.0 or v0.6.0 Persistent | [Get the updater](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-update.zip) and [follow the short guide](update.md). Keep your card and U-Boot. |
 | Replace a card after installing U-Boot | [Prepare a card](#prepare-the-card) from the **same release** → [Log in](#first-boot) |
 
 > [!IMPORTANT]
-> **Already installed an earlier U-Boot?** Keep that release’s card for automatic boot. A newer card can send you back to OpenWrt. To try v0.6.0, use a spare card and [start it over UART](#try-debian-over-uart).
+> **Already installed an earlier U-Boot?** Keep that release’s card for automatic boot. A newer card can send you back to OpenWrt. To try v0.7.0, use a spare card and [start it over UART](#try-debian-over-uart).
 
 ## Prepare the card
 
 ### 1. Download Debian
 
-These steps use [v0.6.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0). For another release, use its files and tag throughout. Choose **one** image and unzip it.
+These steps use [v0.7.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.7.0). For another release, use its files and tag throughout. Choose **one** image and unzip it.
 
-- [OmegaPI-persistent.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-persistent.img.zip) — **Recommended.** Saves files and packages.
-- [OmegaPI-ram.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-ram.img.zip) — Temporary. Changes disappear at restart.
+- [OmegaPI-persistent.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-persistent.img.zip) — **Recommended.** Saves files and packages.
+- [OmegaPI-ram.img.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-ram.img.zip) — Temporary. Changes disappear at restart.
 
 <details>
 <summary>Check the extracted image before writing it</summary>
 
-Save [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/SHA256SUMS) and [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/IMAGES.sha256) beside the `.img` in Downloads. On your Mac, run these commands.
+Save [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/SHA256SUMS) and [IMAGES.sha256](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/IMAGES.sha256) beside the `.img` in Downloads. On your Mac, run these commands.
 
 ```sh
 cd ~/Downloads
@@ -62,14 +61,14 @@ GND ──────────────── GND
 
 Leave the adapter’s VCC pin disconnected. Power the Omega separately.
 
-**Already using the matching public v0.6.0 U-Boot?** Skip the helper and [turn on the board](#first-boot). Otherwise choose the Mac helper or the manual Screen instructions below.
+**Already using the matching public v0.7.0 U-Boot?** Skip the helper and [turn on the board](#first-boot). Otherwise choose the Mac helper or the manual Screen instructions below.
 
 ## Start on a Mac
 
-This helper is on the development branch. It starts the **public v0.6.0 card** once without writing the bootloader. Use it only with that card. An older or custom boot set needs its own files.
+Use the Mac launcher from the release to start the **public v0.7.0 card** once without writing the bootloader. Use it only with that card. An older or custom boot set needs its own files.
 
 1. Leave the board off with the prepared card inserted. Connect the serial adapter. Quit Screen and any app using the adapter.
-2. [Download the helper and source folder](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip). Extract the ZIP and open `OmegaPI-main`. You need [Python 3.9 or newer](https://www.python.org/downloads/macos/).
+2. [Download OmegaPI-start.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-start.zip). Extract the ZIP and open `OmegaPI-start`. You need [Python 3.9 or newer](https://www.python.org/downloads/macos/).
 3. Open **Start OmegaPI.command**. It checks the two original ZIP files in Downloads and downloads missing files from GitHub (about 175 MiB). Leave them zipped. If a file fails verification, move that file aside and try again. If macOS blocks the launcher, use the manual instructions below.
 4. Check the serial port and press Enter. Wait for **Listening**. Hold SW_RST while powering on and release it after 2–3 seconds. Do not touch Reset if OpenWrt is running. The helper tries to read the kernel from the card, then uses UART if needed. A serial transfer can take about ten minutes.
 5. The helper waits for a 128 MB DRAM line before sending any boot command. If that line is missing, check your model and start listening before powering on. A 64 MB module needs a different image.
@@ -95,15 +94,15 @@ Start Debian once without changing U-Boot or OpenWrt. No Ethernet needed.
 
 ### 1. Set up your Mac once
 
-Save [OmegaPI-boot-kit.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-boot-kit.zip) and [OmegaPI-uboot.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-uboot.zip) in **Downloads**. Keep both files zipped.
+Save [OmegaPI-boot-kit.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-boot-kit.zip) and [OmegaPI-uboot.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-uboot.zip) in **Downloads**. Keep both files zipped.
 
-Open **Terminal 2** on your Mac. Run this once with Git and Python 3 installed. Git creates `Downloads/OmegaPI`. Stop on any error.
+Open **Terminal 2** on your Mac. Run this once with Git and Python 3.11 or newer installed. Git creates `Downloads/OmegaPI`. Stop on any error.
 
 ```sh
 cd ~/Downloads
 git clone https://github.com/ELGLabs/OmegaPI.git
 cd OmegaPI
-git checkout -q v0.6.0
+git checkout -q v0.7.0
 unzip -q ../OmegaPI-boot-kit.zip -d out
 unzip -q ../OmegaPI-uboot.zip -d uboot
 ./scripts/verify-local.sh
@@ -181,7 +180,7 @@ Expect Debian `12.x`. With `Debian ext4 persistent root`, changes are saved. Wit
 This optional step makes Debian start without a computer. It replaces the bootloader in internal flash.
 
 > [!WARNING]
-> A failed flash can disable the serial menu and Web Recovery. A CH340 alone cannot repair it. Proceed only with **wired Ethernet**, a **verified flash backup** and a **working 3.3 V SPI programmer**. The v0.6.0 bootloader has only been tested in emulation.
+> A failed flash can disable the serial menu and Web Recovery. A CH340 alone cannot repair it. Proceed only with **wired Ethernet**, a **verified flash backup** and a **working 3.3 V SPI programmer**. The v0.7.0 bootloader has only been tested in emulation.
 
 ### 1. Check before you flash
 

@@ -21,7 +21,7 @@ from zoneinfo import available_timezones
 import omega_docks
 
 OMEGA = "/usr/local/sbin/omega"
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 ETC = Path("/etc")
 MDNS = Path("/usr/local/sbin/omega-mdns")
 RELEASES = "https://api.github.com/repos/ELGLabs/OmegaPI/releases/latest"

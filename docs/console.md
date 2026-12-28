@@ -1,11 +1,11 @@
 # OmegaPI Console
 
-Connect to the Omega’s Wi-Fi and open **https://192.168.3.1/**. The apps run offline. This guide covers [v0.6.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0). [Earlier versions](https://github.com/ELGLabs/OmegaPI/blob/v0.4.2/docs/console.md) use a different desktop.
+Connect to the Omega’s Wi-Fi and open **https://192.168.3.1/**. The apps run offline. This guide covers [v0.7.0](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.7.0). [Earlier versions](https://github.com/ELGLabs/OmegaPI/blob/v0.4.2/docs/console.md) use a different desktop.
 
 <img src="images/console-desktop.webp" width="720" alt="English launcher with 20 local apps and the dock on the left">
 <img src="images/console-mobile.webp" width="210" alt="Vietnamese launcher on a phone with the dock at the bottom">
 
-These screenshots use a simulated Omega. Choose **VI** or **EN** in the header. Save open files before changing languages.
+These screenshots use a simulated Omega. The console uses your browser language on first visit. It opens in Vietnamese for Vietnamese browsers and English otherwise. Choose **VI** or **EN** in the header to remember your preference in that browser. Save open files before changing languages.
 
 ## Sign in
 
@@ -99,13 +99,13 @@ On Arduino Dock 2, GPIO19 is reserved for reset. For other carriers, see [the Do
 
 ## Update a Persistent card
 
-**Testing a development build on a stock v0.6.0 card?** Use the console archive and checksums inside the **OmegaPI-boot-kit** artifact of the same successful GitHub Actions run. The newer installer recognizes v0.6.0 and skips a repeated install of the exact same payload. The public v0.6.0 download below is for older cards. Do not replace a custom card or its U-Boot to test a web update.
+**Using macOS or Linux?** [Get OmegaPI-update.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-update.zip) and [follow the short guide](update.md). The standalone archive below is for a manual install using SSH or UART.
 
-The v0.6.0 update supports stock v0.3.0, v0.4.1, v0.4.2 and v0.5.0 Persistent cards with 32 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. Choose **GPIO Tool → Connected Dock** after signing in. Arduino Dock 2 is the default. [Additional pin mux groups](docks.md#change-a-group-of-pins) require the full v0.6.0 kernel. The app shows only functions the running kernel exposes. New base services such as mDNS, MQTT, chrony, cron and the USB data monitor come with the full image.
+The v0.7.0 update supports stock v0.3.0, v0.4.1, v0.4.2, v0.5.0 and v0.6.0 Persistent cards with 48 MiB free. It keeps the current SD partitions, U-Boot, kernel, passwords, SSH host keys and Wi-Fi profiles. Choose **GPIO Tool → Connected Dock** after signing in. Arduino Dock 2 is the default. [Additional pin mux groups](docks.md#change-a-group-of-pins) require the v0.6.0 kernel or newer. The app shows only functions the running kernel exposes. New base services such as mDNS, MQTT, chrony, cron and the USB data monitor come with the full image.
 
 Save open work first. Updating closes web sessions, including Terminal. The installer checks the existing version and refuses to overwrite unfamiliar application files. It installs four Debian Python packages if absent. It backs up changed files under `/var/backups/omegapi/` and restores them if the new console fails to start.
 
-1. Download [OmegaPI-console.tar.xz](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-console.tar.xz) and [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/SHA256SUMS) to the same folder. In this folder, verify the archive and copy it over the board’s Wi-Fi.
+1. Download [OmegaPI-console.tar.xz](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-console.tar.xz) and [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/SHA256SUMS) to the same folder. In this folder, verify the archive and copy it over the board’s Wi-Fi.
 
    ```sh
    grep '  OmegaPI-console.tar.xz$' SHA256SUMS | shasum -a 256 -c -
@@ -124,9 +124,9 @@ Save open work first. Updating closes web sessions, including Terminal. The inst
 
 3. Wait for `OMEGAPI-CONSOLE-INSTALLED`. Run `omega-web status` and [sign in](#sign-in). No reboot is required. If the AP is off, the console will start the next time the Omega starts its AP.
 
-### Undo a development console update
+### Undo a console update
 
-Keep the original extracted **development** bundle on the card. After the first upgrade with this installer, you can return to the previous web and command-line files. Save your work and use SSH or UART. In the same directory as step 2, run the first command to preview the change.
+Keep the original extracted update bundle on the card. After the first upgrade with this installer, you can return to the previous web and command-line files. Save your work and use SSH or UART. In the same directory as step 2, run the first command to preview the change.
 
 ```sh
 python3 -IB OmegaPI-console/install.py --rollback --check
@@ -142,16 +142,14 @@ Each rollback uses the bundle you most recently installed. It checks the current
 
 ### Use the Mac updater
 
-For a new development build, extract **OmegaPI-update.zip** from the **OmegaPI-boot-kit** Actions artifact. Check its SHA-256 against the run summary. Open the extracted folder, [read the short guide](update.md) and continue at step 2 below. For older builds use step 1.
-
-1. [Download the helper](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip) and extract it. Place `OmegaPI-console.tar.xz` and `SHA256SUMS` from the **same trusted build** beside **Update OmegaPI.command**. Use Python 3.9 or newer. The helper needs 48 MiB free on the card.
+1. Download [OmegaPI-update.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-update.zip) and [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/SHA256SUMS). Check the archive checksum, extract it and open **OmegaPI-update**. Use Python 3.9 or newer and leave 48 MiB free on the card.
 2. Join the Omega Wi-Fi. First connect with [SSH](install.md#first-boot) and compare the host key through UART. Close SSH. The updater refuses unknown or changed host keys.
 3. Open **Update OmegaPI.command**. Choose **1** to check the card. Enter the board password only in OpenSSH. The check stages the verified archive temporarily and leaves the installed files and services alone.
-4. Save open files, launch the helper again and choose **2**. Type `UPDATE` to continue. Wait for the success message, then sign back in. Keep the archive, checksum file and helper together. Choose **3** and type `RESTORE` to undo a development update that created a rollback record.
+4. Save open files, launch the helper again and choose **2**. Type `UPDATE` to continue. Wait for the success message, then sign back in. Keep the archive, checksum file and helper together. Choose **3** and type `RESTORE` to undo an update that created a rollback record.
 
 If you changed the access point address, run `python3 -IB scripts/console_update.py --folder . --address 192.168.9.1` from the helper folder, substituting your current address. On Linux or macOS, add `--check` to validate only the files on your computer. A checksum detects damaged downloads. Check the source of the build before running any installer.
 
-### Development build checks
+### After updating
 
 <img src="images/setup-phone-en.png" width="215" alt="Android setup guide with Wi-Fi, Dock and storage shortcuts">
 
@@ -161,6 +159,6 @@ Choose **Setup** to check the selected Dock, storage mode and Wi-Fi. **Finish se
 
 If the saved app list is unreadable, the launcher opens with the bundled apps. Choose **Manage apps → Reset app list** to keep a copy of the old list and create a fresh one. Your documents stay in the workspace.
 
-Open Wi-Fi to see the active channel, gateway and any subnet collision. If multiple routers have the same name, choose a specific BSSID in the router form. Leave the field empty to allow roaming. Under Settings, check the clock before choosing **Sync now**. The GPS app shows speed and course if the attached receiver provides them. These additions are on the development branch.
+Open Wi-Fi to see the active channel, gateway and any subnet collision. If multiple routers have the same name, choose a specific BSSID in the router form. Leave the field empty to allow roaming. Under Settings, check the clock before choosing **Sync now**. The GPS app shows speed and course if the attached receiver provides them.
 
 **Ready to apply** stays visible when you close and reopen Wi-Fi. When the Omega cannot join a saved router at boot, the local AP can still come up. Check the signal, password and 2.4 GHz channel, then apply again. If a saved UCI setting disables the whole radio, use UART to re-enable it before trying to restart Wi-Fi in the browser.

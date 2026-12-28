@@ -77,11 +77,11 @@ omega mux set uart2 uart
 
 ### Check the board without changing settings
 
-On the development branch, run `onion doctor` in UART or SSH. It reports persistent or RAM mode, free space, available memory, the selected Dock, pins in GPIO mode and local service status. A Dock profile describes your selection. It cannot identify the physical carrier. The Wi-Fi check uses local link and route data, so it cannot confirm Internet access.
+On v0.7.0, run `onion doctor` in UART or SSH. It reports persistent or RAM mode, free space, available memory, the selected Dock, pins in GPIO mode and local service status. A Dock profile describes your selection. It cannot identify the physical carrier. The Wi-Fi check uses local link and route data, so it cannot confirm Internet access.
 
 Use `onion -j doctor` for JSON. The report omits network names, hostnames, IP and MAC addresses and credentials. A missing service can appear as unknown on an older card.
 
-### Compressed memory on the development image
+### Compressed memory on the full image
 
 New full builds provide 32 MiB of logical swap on `/dev/zram0`. The kernel compresses pages in memory as needed. This does not allocate 32 MiB at boot or write swap to the card. Run `swapon --show`, `zramctl` or `onion doctor` to check it. The helper skips an existing swap configuration and continues boot if zram is unavailable.
 
@@ -102,13 +102,13 @@ These entry points cover common [GPIO commands](https://docs.onion.io/omega2-doc
 
 `dirout` and `set-output` start low. Use `dirout-high` for an initial high level.
 
-### GPIO scripts on the development branch
+### GPIO scripts
 
 Use `fast-gpio -q` for silent success or `-u` to read the [Onion JSON fields](https://github.com/OnionIoT/fast-gpio/tree/2da7fb642e25d5af24cea293e109da551cb57895). For example, `fast-gpio -u read 2` returns `{"cmd": "Read", "pin": 2, "val": "1"}` on a high input with normal polarity. A failed command still reports an error and exits nonzero.
 
 `omega gpio polarity 2` reports the current interpretation. Use `omega gpio active-low 2` to make a low level read as 1, or `omega gpio active-high 2` to return to normal. The setting applies to reads and writes until you release the line. Stop software PWM before changing polarity. Python supports the [Onion GPIO calls](https://github.com/OnionIoT/onion-gpio-sysfs/tree/3e9fd2d232b5b764f69f831695a0fb9e3a853b2b) `setActiveLow()`, `setActiveHigh()`, `getActiveLow()` and `setOutputDirection(initial=0)`. A polarity query leaves a free pin unclaimed.
 
-### Watch a button or sensor on the development branch
+### Watch a button or sensor
 
 Use a free input with a defined idle level. Check the selected Dock and mux first. A line already exported by an application, PWM, 1-Wire or another watcher stays with its owner. `gpioIrq 2` and `omega gpio watch 2` wait for both edges on GPIO2. Press Ctrl+C to stop.
 
@@ -270,7 +270,7 @@ omega wifi profiles
 
 You can use either role alone. When both are saved, the station starts first. If that connection fails, the saved local AP can still start. The background restore leaves the serial login available. Check `/run/omega-wifi-start` after startup for `ready` or `failed`, then use `omega wifi status` to inspect the interfaces. After `omega wifi forget all` on Persistent, no AP reappears on reboot.
 
-On the development branch, `omega wifi connect NAME --save` moves a successful connection to the top and preserves other saved profiles. With multiple enabled networks, restore tries visible WPA2 networks in saved order before hidden or missing ones. When an AP is saved, the station scan, association and DHCP share a 90-second budget. Starting the AP and local services takes additional time. A saved Ethernet router or client takes priority over a Wi-Fi uplink. To turn off the entire radio from a running AP, use `omega wifi reload --allow-ap-stop` from UART after committing the radio setting.
+On v0.7.0, `omega wifi connect NAME --save` moves a successful connection to the top and preserves other saved profiles. With multiple enabled networks, restore tries visible WPA2 networks in saved order before hidden or missing ones. When an AP is saved, the station scan, association and DHCP share a 90-second budget. Starting the AP and local services takes additional time. A saved Ethernet router or client takes priority over a Wi-Fi uplink. To turn off the entire radio from a running AP, use `omega wifi reload --allow-ap-stop` from UART after committing the radio setting.
 
 When multiple routers use the same name, `wifisetup --no-reload edit -ssid Home -bssid 02:00:00:00:00:01` selects one radio. Replace the example with your router's BSSID. Use `-bssid auto` to allow roaming again. Both preserve the saved passphrase. Run `wifi reload` to apply. The direct command `omega wifi connect` also accepts `--bssid`.
 

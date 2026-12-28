@@ -6,18 +6,18 @@
 
 Muốn cập nhật riêng web và các lệnh trên bo đang lưu dữ liệu vào thẻ, hãy giữ nguyên thẻ và U-Boot. Chuẩn bị ít nhất 48 MiB trống trên bo.
 
-1. Để thử bản phát triển, mở một lần [build thành công](https://github.com/ELGLabs/OmegaPI/actions/workflows/rootfs.yml) có **OmegaPI-update.zip**. Đăng nhập GitHub, kéo xuống **Artifacts**, tải **OmegaPI-boot-kit** và giải nén. Đối chiếu SHA-256 của **OmegaPI-update.zip** với trang build rồi giải nén tệp này. Mở thư mục **OmegaPI-update**. Giữ nguyên các tệp bên trong. [Cách dùng với bản cũ](console.md#use-the-mac-updater).
+1. Tải [OmegaPI-update.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-update.zip) và [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/SHA256SUMS). Đối chiếu SHA-256, giải nén ZIP rồi mở thư mục **OmegaPI-update**. Giữ nguyên các tệp bên trong. [Hướng dẫn cho Mac và Linux](update.md).
 2. Kết nối Wi-Fi Omega trên Mac. Nếu đây là lần đầu dùng SSH, hãy [đăng nhập](#đăng-nhập-lần-đầu) và đối chiếu dấu vân tay khóa qua UART trước. Công cụ sẽ dừng nếu máy chưa nhận biết khóa của bo hoặc khóa đã thay đổi.
 3. Mở **Update OmegaPI.command** rồi chọn **1** để kiểm tra. Khi SSH hỏi, nhập mật khẩu hiện tại của bo. Chờ `OMEGAPI-CONSOLE-CHECK-OK`.
 4. Lưu công việc trên web. Mở lại công cụ, chọn **2** và gõ `UPDATE`. Giữ nguồn đến khi thấy `OMEGAPI-CONSOLE-INSTALLED`. Đăng nhập lại web. Không cần khởi động lại bo.
 
-Giữ lại đúng bộ tệp đã cài. Nếu cần quay lại sau khi thử bản phát triển, mở công cụ, chọn **3** và gõ `RESTORE`. Bản cài cũ chưa có tính năng này. [Xem cách dùng khi đã đổi địa chỉ Wi-Fi](console.md#use-the-mac-updater).
+Giữ lại đúng bộ tệp đã cài. Nếu cần quay lại sau khi cập nhật, mở công cụ, chọn **3** và gõ `RESTORE`. Bản cài cũ chưa có tính năng này. [Xem cách dùng khi đã đổi địa chỉ Wi-Fi](console.md#use-the-mac-updater).
 
 ## Dùng web trên điện thoại
 
 [Tải phiếu kiểm tra bo](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/board-check.html). Mở tệp trong trình duyệt và chọn **Tiếng Việt**. Chọn đúng kiểu cài, đánh dấu kết quả và lưu tệp văn bản trước khi đóng trang. Phiếu không kết nối tới bo.
 
-Ảnh chụp bản phát triển trên Android giả lập. Tên mạng, địa chỉ và mức sóng trong ảnh là ví dụ. Trên v0.6.0, mở thẳng **Wi-Fi** nếu không thấy hướng dẫn.
+Ảnh chụp giao diện trên Android giả lập. Tên mạng, địa chỉ và mức sóng trong ảnh là ví dụ. Trên bản cũ, mở thẳng **Wi-Fi** nếu không thấy hướng dẫn.
 
 <img src="images/setup-phone-vi.png" width="205" alt="Thiết lập Omega có ba mục Wi-Fi, Dock và hệ thống">
 <img src="images/wifi-scan-vi.png" width="205" alt="Nhấn Quét mạng rồi chọn mạng của nhà bạn">
@@ -33,26 +33,26 @@ Nếu quét được mạng nhưng không vào Internet, kiểm tra xem điện 
 
 ## Chuẩn bị thẻ
 
-1. Kiểm tra tên trên nắp kim loại. Bản v0.6.0 cần **Omega2+ hoặc Omega2S+**, RAM 128 MiB và flash 32 MiB. Nếu thiếu dấu cộng, hãy dừng ở đây. Omega2S+ cần bo đế nối sẵn khe microSD và ăng-ten 2,4 GHz.
-2. [Tải hướng dẫn từng bước](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/setup.html), mở trong Chrome rồi chọn **Tiếng Việt**. Bạn cũng có thể [tải thẳng bản lưu dữ liệu](https://github.com/ELGLabs/OmegaPI/releases/download/v0.6.0/OmegaPI-persistent.img.zip). Giữ tệp ZIP để kiểm tra trong hướng dẫn.
+1. Kiểm tra tên trên nắp kim loại. Bản v0.7.0 cần **Omega2+ hoặc Omega2S+**, RAM 128 MiB và flash 32 MiB. Nếu thiếu dấu cộng, hãy dừng ở đây. Omega2S+ cần bo đế nối sẵn khe microSD và ăng-ten 2,4 GHz.
+2. [Tải hướng dẫn từng bước](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/setup.html), mở trong Chrome rồi chọn **Tiếng Việt**. Bạn cũng có thể [tải thẳng bản lưu dữ liệu](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-persistent.img.zip). Giữ tệp ZIP để kiểm tra trong hướng dẫn.
 3. Giải nén ZIP. Dùng [balenaEtcher](https://etcher.balena.io/) → **Flash from file** → chọn tệp `.img`. Cắm thẻ dự phòng từ 4 GB vào đầu đọc.
 4. Chọn **Select target**. Đối chiếu tên và dung lượng thẻ. **Bấm Flash! sẽ xóa ổ đã chọn.** Nếu chưa chắc, dừng lại. Khi Etcher kiểm tra xong, đẩy thẻ ra an toàn. Nếu macOS hỏi khởi tạo thẻ, chọn **Ignore**.
 5. Tắt nguồn bo rồi lắp thẻ.
 
 ## Nếu đã tải nhiều bản trùng tên
 
-[Tải trang kiểm tra tệp](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/check-downloads.html) và mở bằng Chrome. Chọn **Tiếng Việt** rồi chọn ZIP thẻ và ZIP U-Boot gốc. Trang nhận diện các tệp công khai từ v0.1.0 đến v0.6.0 bằng SHA-256 ngay trên máy. Nếu báo khác bộ hoặc không nhận diện được, giữ nguyên thẻ đang dùng. Kết quả chỉ áp dụng cho tệp bạn chọn. Muốn biết U-Boot đang cài trên bo, hãy xem lại [thông tin bộ khởi động](boot.md#check-the-bootloader-pairing).
+[Tải trang kiểm tra tệp](https://github.com/ELGLabs/OmegaPI/raw/refs/heads/main/docs/check-downloads.html) và mở bằng Chrome. Chọn **Tiếng Việt** rồi chọn ZIP thẻ và ZIP U-Boot gốc. Trang nhận diện các tệp công khai từ v0.1.0 đến v0.7.0 bằng SHA-256 ngay trên máy. Nếu báo khác bộ hoặc không nhận diện được, giữ nguyên thẻ đang dùng. Kết quả chỉ áp dụng cho tệp bạn chọn. Muốn biết U-Boot đang cài trên bo, hãy xem lại [thông tin bộ khởi động](boot.md#check-the-bootloader-pairing).
 
 ## Bật bo
 
-- **Đã có U-Boot công khai đúng bộ v0.6.0** (`13c9aa8ba83d14fd`) thì bật bình thường và chờ khoảng một phút. Không bấm nút.
+- **Đã có U-Boot công khai đúng bộ v0.7.0** thì bật bình thường và chờ khoảng một phút. Không bấm nút.
 - **U-Boot gốc của Onion** thì thử khởi động qua USB serial trên Mac theo các bước dưới đây. Mỗi lần bật cần chạy lại công cụ.
 - **Bo dùng bản ghép riêng hoặc U-Boot đời cũ** thì giữ nguyên thẻ gốc. Thay riêng một tệp hoặc chép thẻ khác bộ có thể làm bo quay về OpenWrt.
 
 ### Thử một lần qua USB serial trên Mac
 
 1. Dùng cổng console USB của Dock hoặc bộ chuyển serial 3,3 V. Khi bo đang tắt, nối TX với RX0, RX với TX0 và GND với GND. Để trống VCC và cấp nguồn riêng cho bo. Đóng Screen và ứng dụng khác đang dùng cổng.
-2. [Tải bộ công cụ](https://github.com/ELGLabs/OmegaPI/archive/refs/heads/main.zip) rồi giải nén. Mở thư mục `OmegaPI-main` và chạy **Start OmegaPI.command**. Cần [Python 3.9 trở lên](https://www.python.org/downloads/macos/). Công cụ dùng hai tệp ZIP của bản v0.6.0 trong Downloads và tự tải tệp còn thiếu từ GitHub.
+2. [Tải bộ công cụ](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-start.zip) rồi giải nén. Mở thư mục `OmegaPI-start` và chạy **Start OmegaPI.command**. Cần [Python 3.9 trở lên](https://www.python.org/downloads/macos/). Công cụ dùng hai tệp ZIP của bản v0.7.0 trong Downloads và tự tải tệp còn thiếu từ GitHub.
 3. Kiểm tra đúng cổng rồi nhấn Enter. Chờ dòng **Listening** hoặc **Đang nghe**. Giữ SW_RST khi bật nguồn rồi thả sau 2–3 giây. Nếu bo đã vào OpenWrt, không giữ nút Reset vì có thể xóa cài đặt.
 4. Công cụ cần đọc được dòng DRAM 128 MB trước khi gửi lệnh. Nếu thiếu dòng này, kiểm tra model rồi thử lại từ lúc bo đang tắt. Bo 64 MB cần bản khác.
 5. Chờ công cụ báo đã chạy Debian và trả cổng UART. Truyền kernel bằng serial có thể mất khoảng 10 phút. Nếu công cụ báo RAM dù bạn chọn bản lưu dữ liệu, kiểm tra lại thẻ trước khi lưu tệp.

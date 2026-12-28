@@ -25,7 +25,12 @@ def verify(release, manifest):
         if not match or match[2] in expected:
             raise ValueError("Malformed or duplicate release asset")
         expected[match[2]] = match[1]
-    if {name for name in expected if name.endswith(".zip")} != DOWNLOADS:
+    archives = DOWNLOADS.copy()
+    if "KERNEL_REVISION" in expected or "OmegaPI-update.zip" in expected:
+        archives.update({"OmegaPI-start.zip", "OmegaPI-update.zip"})
+        if not {"setup.html", "OmegaPI-console.tar.xz"} <= expected.keys():
+            raise ValueError("Missing the offline setup guide or application")
+    if {name for name in expected if name.endswith(".zip")} != archives:
         raise ValueError("Release archive names must stay consistent across tags")
     found = {asset["name"]: asset["digest"] for asset in release["assets"]}
     if (len(found) != len(release["assets"]) or

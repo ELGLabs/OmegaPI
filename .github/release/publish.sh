@@ -60,6 +60,17 @@ else
     note='Use the bootloader and card from this release together. A bootloader from another release can start OpenWrt instead.'
 fi
 python3 scripts/uboot_bundle.py assets/OmegaPI-uboot.zip images cards
+if [[ "$tag" != v0.1.0 ]]; then
+    # Only the finished archives have the release-specific SHA-256 values.
+    python3 .github/release/package-start.py assets "$tag"
+    unzip -tq images/OmegaPI-update.zip
+    cmp images/OmegaPI-console.tar.xz <(unzip -p images/OmegaPI-update.zip OmegaPI-update/OmegaPI-console.tar.xz)
+    cmp images/REVISION <(unzip -p images/OmegaPI-update.zip OmegaPI-update/REVISION)
+    cmp <(unzip -p images/OmegaPI-update.zip OmegaPI-update/scripts/console_update.py) scripts/console_update.py
+    test "$(tar -xOJf images/OmegaPI-console.tar.xz OmegaPI-console/files/usr/local/lib/omegapi-web/VERSION)" = "${tag#v}"
+    grep -Fxq "VERSION = \"${tag#v}\"" src/onion.py
+    cp images/OmegaPI-update.zip assets/
+fi
 (
     cd assets
     for file in *; do
@@ -79,7 +90,21 @@ if [[ "$tag" != v0.1.0 ]]; then
 fi
 guide="https://github.com/$GH_REPO/blob/$docs_ref/docs/install.md"
 download="https://github.com/$GH_REPO/releases/download/$tag"
-if [[ "$tag" == v0.6.0 ]]; then
+if [[ "$tag" == v0.7.0 ]]; then
+    console_note="$console_note
+
+### Already running Debian on a Persistent card?
+
+Download [OmegaPI-update.zip]($download/OmegaPI-update.zip) and [SHA256SUMS]($download/SHA256SUMS). [Check and install the update](https://github.com/$GH_REPO/blob/$tag/docs/update.md) from macOS or Linux. It supports the stock v0.3.0, v0.4.1, v0.4.2, v0.5.0 and v0.6.0 applications. Keep your current card, kernel, U-Boot and Arduino sketch. Keep the update folder for rollback.
+
+### New in v0.7.0
+
+- English and Vietnamese setup, Wi-Fi recovery, optional BSSID selection and a clearer view of pending network changes.
+- GPIO edge monitoring, more local Onion commands, GPS and camera controls, and a compact \`onion doctor\` report.
+- Full images include 32 MiB of compressed swap in RAM when available and improved MQTT service management.
+
+The [hardware notes](https://github.com/$GH_REPO/blob/$tag/docs/board-results.md) distinguish the application trial on the existing Arduino Dock 2 system from the emulated tests of the new boot set. The 64 MiB modules are unsupported."
+elif [[ "$tag" == v0.6.0 ]]; then
     console_note="$console_note
 
 ### GPIO and Dock support
@@ -113,6 +138,16 @@ $note
 
 Use **SHA256SUMS** to check downloads and **IMAGES.sha256** to check extracted cards. [Debian, kernel and project sources]($download/$prefix-sources.zip) are separate. The U-Boot ZIP includes its own source.
 EOF
+if [[ "$tag" != v0.1.0 ]]; then
+    {
+        echo
+        echo "### Setup tools"
+        echo
+        echo "[Offline setup guide]($download/setup.html) · [Mac serial launcher]($download/OmegaPI-start.zip) · [Hướng dẫn tiếng Việt](https://github.com/$GH_REPO/blob/$tag/docs/install.vi.md)"
+        echo
+        echo "Boot set \`$id\`. The Mac launcher verifies the boot kit and U-Boot ZIPs for this release before opening UART."
+    } >>release-notes.md
+fi
 if gh release view "$tag" --json isDraft >draft.json 2>/dev/null; then
     test "$(jq -r .isDraft draft.json)" = true
 else

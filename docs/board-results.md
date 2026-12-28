@@ -2,6 +2,16 @@
 
 These observations apply to one MT7688 module with a 128 MiB RAM / 32 MiB NOR configuration, an Onion Arduino Dock 2, a CH340 UART0 console and a 7.44 GiB SDHC card. The original firmware reports the board as an Omega2+. The first experiments used an OpenWrt extroot on the card. Later tests used a dedicated Debian card.
 
+## Console trial before v0.7.0
+
+On 28 December 2026, the [development build](https://github.com/ELGLabs/OmegaPI/commit/70366c1d7edb061128f879dd1c1b92cbf6fc0fae) updated the v0.6.0 applications over UART. The 1,824,896-byte archive matched the [Actions package](https://github.com/ELGLabs/OmegaPI/actions/runs/52200399703). The board kept its custom boot files, Debian 12.15 installation and Arduino sketch. The installer verified a rollback plan for 29 application entries. We left the update installed.
+
+- The web service restarted and served the console over HTTPS. The SSH and AP processes, saved Wi-Fi configuration and certificate stayed unchanged.
+- The desktop listed 20 apps. The Arduino Dock 2 profile reported ten pin groups and kept GPIO19 reserved. No outputs were driven during this check.
+- With a router connected, the web backend found two networks in 10.4 seconds. The reported station signal was −86 dBm. The sharing service was active. This check did not measure Internet throughput on a phone.
+
+This trial preceded the final version bump. The public v0.7.0 card and bootloader pair still need a physical boot test.
+
 ## Dock controls in v0.6.0
 
 We updated an existing v0.5.0 installation over CH340 with the [offline installer](console.md#update-a-persistent-card). The 1,815,312-byte package matched the [public v0.6.0 download](https://github.com/ELGLabs/OmegaPI/releases/tag/v0.6.0) byte for byte. The installer backed up changed application files. Its post-checks found the same SSH and AP processes, certificate, wireless profiles and workspace contents. The Wi-Fi scan through the installed console returned two networks.

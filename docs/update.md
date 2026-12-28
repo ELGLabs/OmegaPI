@@ -2,7 +2,7 @@
 
 **Use this folder only on a board already running Debian from a Persistent card.** Keep your current microSD and U-Boot. This updates the web apps and command-line tools. It leaves the kernel, Arduino sketch, network profiles, accounts and files in place.
 
-1. Get `OmegaPI-update.zip` from a successful [OmegaPI build](https://github.com/ELGLabs/OmegaPI/actions/workflows/rootfs.yml). Verify its checksum against the build summary. Extract it and keep the files together. On the board, leave at least 48 MiB free.
+1. Get [OmegaPI-update.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-update.zip) and [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/SHA256SUMS) from the same release. Check the ZIP against the matching line in SHA256SUMS. For an Actions build, use its own checksum from the run summary. Extract it and keep the files together. On the board, leave at least 48 MiB free.
 2. Join the Omega Wi-Fi. Use a computer that has already connected to the board over SSH. On a new computer, first compare the board's SSH host key fingerprint through UART. Stop if the keys differ.
 3. On a Mac, open **Update OmegaPI.command**. On Linux, open Terminal in this folder and run `python3 -IB scripts/console_update.py --folder .`. Both need Python 3.9 or newer and OpenSSH.
 4. Choose **1** to check the board. Enter the board password when SSH prompts you. Wait for `OMEGAPI-CONSOLE-CHECK-OK`.
@@ -14,7 +14,7 @@ Changed the board address? Add `--address 192.168.9.1` to the Terminal command w
 
 ## Cập nhật web và dòng lệnh
 
-**Chỉ dùng khi bo đã chạy Debian trên thẻ lưu dữ liệu.** Giữ nguyên thẻ, U-Boot, kernel và chương trình Arduino. Tải đúng gói từ bản dựng tin cậy. Kiểm tra SHA-256 rồi giải nén. Cần ít nhất 48 MiB trống trên thẻ.
+**Chỉ dùng khi bo đã chạy Debian trên thẻ lưu dữ liệu.** Giữ nguyên thẻ, U-Boot, kernel và chương trình Arduino. Tải [OmegaPI-update.zip](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/OmegaPI-update.zip) và [SHA256SUMS](https://github.com/ELGLabs/OmegaPI/releases/download/v0.7.0/SHA256SUMS) cùng bản. Kiểm tra SHA-256 rồi giải nén ZIP. Cần ít nhất 48 MiB trống trên thẻ.
 
 1. Nối máy tính vào Wi-Fi Omega. Dùng máy đã kết nối SSH với bo. Nếu dùng máy mới, đối chiếu dấu vân tay khóa máy chủ SSH qua UART trước. Dừng nếu khóa khác.
 2. Trên Mac, mở **Update OmegaPI.command**. Trên Linux, mở Terminal trong thư mục này và chạy `python3 -IB scripts/console_update.py --folder . --vi`. Cần Python từ 3.9 và OpenSSH.
