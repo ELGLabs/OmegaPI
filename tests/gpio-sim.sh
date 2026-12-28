@@ -67,11 +67,14 @@ set -- /sys/devices/platform/gpio-sim.*/gpiochip0/sim_gpio2/pull
 test "$#" = 1 && test -f "$1"
 pull=$1
 echo pull-down >"$pull"
-gpioIrq 2 --count 2 --timeout 45 -j >/tmp/watch-events &
+# Importing the GPIO bindings can take more than ten seconds on a busy
+# emulated CPU. Wait for line ownership before driving either edge.
+gpioIrq 2 --count 2 --timeout 120 -j >/tmp/watch-events &
 watch=$!
 for i in $(seq 1 60); do
+    kill -0 "$watch" || { wait "$watch"; exit 36; }
     if gpioinfo gpiochip0 | grep -q 'omega-watch'; then break; fi
-    sleep .1
+    sleep 1
 done
 gpioinfo gpiochip0 | grep 'omega-watch'
 if omega gpio set 2 1 2>/dev/null; then exit 34; fi
